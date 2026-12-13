@@ -5,7 +5,8 @@
  (c_library_flags
   (:include link_flags.sexp)))
 
-; PDF-Writer is a package of ours for air/OS. Elsewhere it is stubs that refuse
+; PDF-Writer is a static library in the disks Markdown is built in, which links
+; it into itself (sente-os/packages). Elsewhere it is stubs that refuse
 ; a call, so the Mac builds and lints all of it, and runs the tests that need no
 ; Haiku.
 

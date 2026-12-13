@@ -1,5 +1,5 @@
 #!/bin/bash
-NAME=markdown VERSION=0.1 REVISION=18
+NAME=markdown VERSION=0.1.0 REVISION=1
 SUMMARY="Markdown, a reader and editor of Markdown files"
 DESCRIPTION="Opens a Markdown file as a page to read, and edits it as it is \
 written, its headings, lists and emphasis shown as they will look."
@@ -23,4 +23,5 @@ mimeset -f "$APP"
 MENU=$STAGE$PREFIX/data/deskbar/menu/Applications
 mkdir -p "$MENU"
 ln -s ../../../../apps/Markdown "$MENU/Markdown"
-create_package lib:libcurl pdfhummus
+# PDFHummus is in the program: the static library in the disks it is built in.
+create_package lib:libcurl

@@ -841,8 +841,12 @@ let () =
     ~about:
       {
         name = "Markdown";
-        version = "0.1";
-        description = "Reads and edits Markdown files.";
+        version = "0.1.0";
+        description =
+          "Reads and edits Markdown files.\n\n\
+           Its PDF files are written by PDFHummus, \u{a9} 2011\u{2013}2026 Gal \
+           Kahana, under the Apache License, version 2.0, with FreeType, \
+           libpng, libjpeg and zlib, each under its own licence.";
         maker = "Sente";
         since = 2026;
       }

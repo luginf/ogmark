@@ -1,4 +1,4 @@
-name: ci
+name: Check a change
 
 on:
   push:
@@ -25,3 +25,8 @@ jobs:
       - run: opam install . --deps-only --with-test --with-dev-setup -y
       - run: make lint OPAM="opam exec --"
       - run: make test OPAM="opam exec --"
+
+  haiku:
+    uses: sente-os/packages/.github/workflows/build.yml@main
+    with:
+      app: markdown

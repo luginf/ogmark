@@ -36,3 +36,12 @@ package/   its package's build, icons and file types; sente-os/packages builds
   its content, which they would break.
 - The program follows Haiku's Human Interface Guidelines, through guitype's
   components.
+
+## Releasing
+
+A release is made by hand, *Release Markdown* in its Actions, at the version
+`package/build.sh` names: semantic, `0.2.0`, and new, the About's too.
+`CHANGES.md` has an entry for it, which is its notes: a sentence saying what
+the release is, then `### New`, `### Fixed` or `### Upgrading`. A change a
+user meets adds its line there in the same commit, under `## Unreleased`
+until the version is set.
