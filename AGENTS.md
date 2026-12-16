@@ -21,7 +21,7 @@ pdf/       a page on paper, with PDF-Writer
 bin/       the program
 test/      tests
 package/   its package's build, icons and file types; sente-os/packages builds
-           it on Haiku
+           it, on Linux
 ```
 
 ## Rules
