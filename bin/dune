@@ -1,5 +1,11 @@
 (executable
  (name markdown)
- (libraries guitype guitype.haiku document pdf eio eio_main logs unix)
- (preprocess
-  (pps ppx_guitype)))
+ (libraries
+  guitype
+  guitype.haiku
+  document
+  markdown_screens
+  pdf
+  eio
+  eio_main
+  logs))

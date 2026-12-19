@@ -1,3 +1,11 @@
 (tests
- (names test_document)
+ (names test_document test_pdf)
+ (modules test_document test_pdf)
  (libraries document pdf guitype alcotest qcheck-core qcheck-alcotest))
+
+; The window, on a screen that is text.
+
+(test
+ (name test_editor)
+ (modules test_editor)
+ (libraries markdown_screens pdf guitype eio eio_main unix alcotest))

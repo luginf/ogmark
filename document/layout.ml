@@ -125,6 +125,11 @@ let split ~wide ~width text =
   in
   next 0 []
 
+let same_style (a : Page.style) (b : Page.style) =
+  a.bold = b.bold && a.italic = b.italic && a.code = b.code
+  && a.struck = b.struck
+  && Option.equal String.equal a.link b.link
+
 let set ?(tall = Float.infinity) ~(measure : measure) ~picture ~width ~em page =
   let words = ref [] and under = ref [] and kept = ref [] in
   let headings = ref [] in
@@ -215,7 +220,14 @@ let set ?(tall = Float.infinity) ~(measure : measure) ~picture ~width ~em page =
                 ~x:0. ~placed:[] ~gap:Lined rest)
       | Unit pieces :: rest ->
           let w = unit_width ~size pieces in
-          let start = if x > 0. then x +. space size else 0. in
+          let start =
+            match (placed, pieces) with
+            | (_, _, before, _, _) :: _, (after, _) :: _
+              when x > 0. && same_style before after ->
+                (* Drawn as one text, its space the style's own. *)
+                x +. wide ~size after " "
+            | _ -> if x > 0. then x +. space size else 0.
+          in
           if x > 0. && start +. w > width then (
             commit ~top ~filled:x placed;
             next ~top:(top +. line) ~x:0. ~placed:[] ~gap (Unit pieces :: rest))
@@ -540,11 +552,6 @@ let pages ~height t =
       | (top, _) :: _ as rest -> next top rest found
   in
   match kept with [] -> [ (0., height) ] | (top, _) :: _ -> next top kept []
-
-let same_style (a : Page.style) (b : Page.style) =
-  a.bold = b.bold && a.italic = b.italic && a.code = b.code
-  && a.struck = b.struck
-  && Option.equal String.equal a.link b.link
 
 let draw t ~(seen : D.rect) ~selected =
   let is_selected i =

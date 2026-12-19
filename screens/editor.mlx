@@ -3,7 +3,6 @@
    its own, in a process of its own, as StyledEdit's do. *)
 
 open Guitype
-module Haiku = Guitype_haiku
 module R = Reactive
 module D = Drawing
 module File = Document.File
@@ -13,14 +12,26 @@ module Layout = Document.Layout
 module Page = Document.Page
 module Source = Document.Source
 
-(* The log Markdown writes on, as [markdown]: Guitype.Log sends it to the
-   system's log. *)
-let src = Logs.Src.create "markdown" ~doc:"Markdown, the program"
-
-module L = (val Logs.src_log src : Logs.LOG)
-
-let signature = "application/x-vnd.sente-markdown"
 let markdown = "text/markdown"
+
+type outside = {
+  home : string;
+  country : unit -> string option;
+  quit : unit -> unit;
+  open_window : string list -> (unit, Program.error) result;
+  open_url : string -> (unit, Program.error) result;
+  reveal : string -> (unit, Files.error) result;
+  set_type : type_:string -> string -> unit;
+  copy : string -> unit;
+  save_pdf :
+    string ->
+    title:string ->
+    paper:Pdf.Sheet.paper ->
+    (measure:Pdf.File.measure ->
+    picture:(string -> D.picture option) ->
+    Pdf.File.page list) ->
+    (unit, Pdf.File.error) result;
+}
 
 type mode = Read | Edit
 type error = [ `Not_text | `File of string ]
@@ -50,30 +61,19 @@ let load path : (stored, error) result =
   Ok { path; contents; modified }
 
 (* In place, so what Tracker keeps on the file stays on it. *)
-let store path contents : (stored, error) result =
+let store outside path contents : (stored, error) result =
   let ( let* ) = Result.bind in
   let is_new = not (Sys.file_exists path) in
-  let* () =
-    match
-      Out_channel.with_open_bin path (fun channel ->
-          Out_channel.output_string channel (File.to_bytes contents))
-    with
-    | () -> Ok ()
-    | exception Sys_error message -> Error (`File message)
-  in
+  let* () = File.write path (File.to_bytes contents) in
   let* modified = modified path in
-  (if is_new then
-     (* The system knows it by its name too. *)
-     match Haiku.File_type.set ~type_:markdown path with
-     | Ok () | Error _ -> ());
+  (* The system knows it by its name too. *)
+  if is_new then outside.set_type ~type_:markdown path;
   Ok { path; contents; modified }
 
-let start program arguments =
-  match Program.start ~arguments program with
+let new_window outside arguments =
+  match outside.open_window arguments with
   | Ok () -> ()
   | Error e -> Dialog.tell ~kind:Stop (Program.error_to_string e)
-
-let new_window arguments = start Sys.executable_name arguments
 
 (* An address's bytes, those written as "%20" is. *)
 let decoded address =
@@ -95,6 +95,15 @@ let decoded address =
   in
   next 0;
   Buffer.contents b
+
+(* An address as a PDF file holds it: what is not ASCII written as "%C3" is. *)
+let ascii address =
+  String.concat ""
+    (List.map
+       (fun c ->
+         if Char.code c > 0x20 && Char.code c < 0x7f then String.make 1 c
+         else Printf.sprintf "%%%02X" (Char.code c))
+       (List.of_seq (String.to_seq address)))
 
 (* A file or folder as a link or a picture names it. *)
 let local ~folder name =
@@ -118,9 +127,9 @@ let is_markdown path =
 
 (* Only a document is opened: anything else a file says to open is shown in
    its folder, as it may be a program. *)
-let follow ~folder address =
+let follow outside ~folder address =
   if is_web address then
-    match Program.open_url address with
+    match outside.open_url address with
     | Ok () -> ()
     | Error e -> Dialog.tell ~kind:Stop (Program.error_to_string e)
   else if not (String.starts_with ~prefix:"#" address) then
@@ -128,9 +137,9 @@ let follow ~folder address =
     if not (Sys.file_exists path) then
       Dialog.tell ~kind:Stop
         (Printf.sprintf "There is no \u{201c}%s\u{201d}." address)
-    else if is_markdown path then new_window [ path ]
+    else if is_markdown path then new_window outside [ path ]
     else
-      match Files.reveal path with
+      match outside.reveal path with
       | Ok () -> ()
       | Error e -> Dialog.tell ~kind:Stop (Files.error_to_string e)
 
@@ -153,8 +162,8 @@ let measure =
         width
 
 (* Paper as large as the user's country has it, in points. *)
-let paper () : Pdf.Sheet.paper =
-  match Locale.country () with
+let paper country : Pdf.Sheet.paper =
+  match country with
   | Some
       ( "US" | "CA" | "MX" | "PH" | "CL" | "CO" | "CR" | "GT" | "NI" | "PA"
       | "PR" | "SV" | "VE" ) ->
@@ -162,10 +171,10 @@ let paper () : Pdf.Sheet.paper =
   | Some _ | None -> { width = 595.; height = 842.; margin = 60. }
 
 (* The page as it is read, black on white, in a file of its own. *)
-let export ~folder ~title page path =
-  let paper = paper () in
+let export outside ~folder ~title page path =
+  let paper = paper (outside.country ()) in
   let room = Pdf.Sheet.room paper in
-  Pdf.File.save path ~title ~paper (fun ~measure ~picture ->
+  outside.save_pdf path ~title ~paper (fun ~measure ~picture ->
       let picture name =
         Option.map
           (fun (read : D.picture) ->
@@ -194,7 +203,7 @@ let export ~folder ~title page path =
             | D.Shape shape -> Some (D.Shape shape)
             | Area (frame, { Layout.act = Some (Follow address); word = Some _ })
               when is_web address ->
-                Some (D.Area (frame, address))
+                Some (D.Area (frame, ascii address))
             | Area (_, { act = Some (Follow _ | Tick _) | None; _ }) -> None)
           (Layout.draw layout ~seen ~selected:None)
       in
@@ -387,51 +396,7 @@ let span (s : Source.span) : Text_area.span =
 
 let start_of text : Format.t = { text; from = 0; upto = 0 }
 
-(* The system takes a file for what it carries, or else for what its contents
-   say: any text is plain text, whatever its name. So what is Markdown's by
-   its name is told so on the file. *)
-let mark path =
-  match Haiku.File_type.of_file path with
-  | Some type_
-    when (not (String.equal type_ markdown)) && File.is_markdown ~type_ path
-    -> (
-      match Haiku.File_type.set ~type_:markdown path with
-      | Ok () -> ()
-      | Error e ->
-          L.warn (fun m ->
-              m "a file was not given the type %s: %s" markdown
-                (Haiku.error_to_string e)))
-  | Some _ | None -> ()
-
-let mark_all () =
-  let seen = Hashtbl.create 64 and found = Eio.Stream.create Int.max_int in
-  let paths =
-    Haiku.Query.live
-      ~volumes:[ Files.folder Home ]
-      (Const
-         (Some
-            {|((name=="*.[mM][dD]")||(name=="*.[mM][aA][rR][kK][dD][oO][wW][nN]"))|}))
-  in
-  R.create_effect (fun () ->
-      List.iter
-        (fun path ->
-          if not (Hashtbl.mem seen path) then (
-            Hashtbl.add seen path ();
-            Eio.Stream.add found path))
-        (R.get paths));
-  App.fork (fun () ->
-      while true do
-        mark (Eio.Stream.take found);
-        Eio.Fiber.yield ()
-      done)
-
-let program () =
-  (match Haiku.File_type.claim markdown ~app:signature with
-  | Ok () -> ()
-  | Error e ->
-      L.warn (fun m ->
-          m "the type %s was not claimed: %s" markdown (Haiku.error_to_string e)));
-  mark_all ();
+let make outside () =
   let stored, set_stored = R.create_signal None in
   let history, set_history = R.create_signal (History.start (start_of "")) in
   let mode, set_mode = R.create_signal Edit in
@@ -456,7 +421,7 @@ let program () =
     R.create_memo ~equals:String.equal (fun () ->
         match R.get stored with
         | Some { path; _ } -> Filename.dirname path
-        | None -> Files.folder Home)
+        | None -> outside.home)
   in
   let page = R.create_memo (fun () -> Page.of_string (R.get text)) in
   let words =
@@ -479,11 +444,18 @@ let program () =
 
   (* Writes the document to [path]: whether it did. *)
   let write path =
-    match store path { (kept ()) with text = R.get text } with
+    match store outside path { (kept ()) with text = R.get text } with
     | Ok written ->
         R.set set_stored (Some written);
         true
     | Error e ->
+        (* What was written of it is no other program's change. *)
+        R.update set_stored
+          (Option.map (fun stored ->
+               match modified path with
+               | Ok modified when String.equal stored.path path ->
+                   { stored with modified }
+               | Ok _ | Error _ -> stored));
         Dialog.tell ~kind:Stop
           (Printf.sprintf "\u{201c}%s\u{201d} could not be saved. %s"
              (Filename.basename path) (error_to_string e));
@@ -522,10 +494,8 @@ let program () =
     with
     | None -> ()
     | Some path -> (
-        match export ~folder ~title (R.get page) path with
-        | Ok () -> (
-            match Haiku.File_type.set ~type_:"application/pdf" path with
-            | Ok () | Error _ -> ())
+        match export outside ~folder ~title (R.get page) path with
+        | Ok () -> outside.set_type ~type_:"application/pdf" path
         | Error e ->
             Dialog.tell ~kind:Stop
               (Printf.sprintf "\u{201c}%s\u{201d} could not be exported. %s"
@@ -533,7 +503,7 @@ let program () =
                  (Pdf.File.error_to_string e)))
   in
   let close () =
-    if not (R.get is_changed) then App.quit ()
+    if not (R.get is_changed) then outside.quit ()
     else
       match
         Dialog.alert ~kind:Warning
@@ -544,8 +514,8 @@ let program () =
           ()
       with
       | `Stay -> ()
-      | `Go -> App.quit ()
-      | `Save -> if save () then App.quit ()
+      | `Go -> outside.quit ()
+      | `Save -> if save () then outside.quit ()
   in
 
   (* A window with nothing in it takes the first document. *)
@@ -574,13 +544,13 @@ let program () =
             rest)
           else paths
         in
-        List.iter (fun path -> new_window [ path ]) others
+        List.iter (fun path -> new_window outside [ path ]) others
   in
   let ask_open () = open_paths (Dialog.open_files ~title:"Open" ()) in
   App.on_open open_paths;
 
   let act : Layout.act -> unit = function
-    | Follow address -> follow ~folder:(R.get folder) address
+    | Follow address -> follow outside ~folder:(R.get folder) address
     | Tick at -> (
         let { text; from; upto } : Format.t = now () in
         match Source.task_at text at with
@@ -672,13 +642,13 @@ let program () =
     match (R.get mode, R.get selected, !shown) with
     | Edit, _, _ -> Text_area.copy area
     | Read, Some { first; last }, Some layout ->
-        Clipboard.copy (Layout.text layout (first, last))
+        outside.copy (Layout.text layout (first, last))
     | Read, _, _ -> ()
   in
   let file_menu =
     <Menu title="File">
       <Menu.Item
-        shortcut=(Command (Char 'n')) on_click=(fun () -> new_window [])>
+        shortcut=(Command (Char 'n')) on_click=(fun () -> new_window outside [])>
         "New"
       </Menu.Item>
       <Menu.Item shortcut=(Command (Char 'o')) on_click=ask_open>
@@ -856,21 +826,3 @@ let program () =
   </Window>;
   R.create_effect (fun () ->
       View.focus (if is_editing () then area else reader))
-
-let () =
-  Log.setup ();
-  Eio_main.run @@ fun _env ->
-  App.main ~id:signature
-    ~about:
-      {
-        name = "Markdown";
-        version = "0.2.0";
-        description =
-          "Reads and edits Markdown files.\n\n\
-           Its PDF files are written by PDFHummus, \u{a9} 2011\u{2013}2026 Gal \
-           Kahana, under the Apache License, version 2.0, with FreeType, \
-           libpng, libjpeg and zlib, each under its own licence.";
-        maker = "Sente";
-        since = 2026;
-      }
-    program

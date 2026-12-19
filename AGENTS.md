@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Markdown is in OCaml: a program for Haiku and air/OS on guitype.
+Markdown is in OCaml: a program for Haiku on guitype.
 
 ## Commands
 
@@ -18,8 +18,12 @@ They run on any system: what only Haiku has is stubs elsewhere
 ```
 document/  what a text says, its layout, what the tools do
 pdf/       a page on paper, with PDF-Writer
-bin/       the program
-test/      tests
+screens/   the window, given what it reaches outside itself: other programs,
+           the clipboard, a file's type, PDF-Writer
+bin/       the program: its start, and the type each Markdown file is given
+test/      tests: test_document is the libraries', test_pdf the PDF file's,
+           written on Haiku alone, and test_editor the window's, on
+           guitype's headless screen
 package/   its package's build, icons and file types; sente-os/packages builds
            it, on Linux
 ```

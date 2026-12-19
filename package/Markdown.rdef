@@ -1,5 +1,5 @@
 // What Tracker and Deskbar read of Markdown: its signature, the one
-// bin/markdown.mlx starts with; that each document is opened in a
+// bin/markdown.ml starts with; that each document is opened in a
 // process of its own; and that it opens Markdown files.
 
 resource app_signature "application/x-vnd.sente-markdown";

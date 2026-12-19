@@ -1,5 +1,17 @@
 # Changes
 
+## 0.2.1 (2026-12-19)
+
+A full disk no longer loses a document.
+
+### Fixed
+
+- A full disk loses nothing: a document that could not be saved was cut to
+  nothing, and Markdown took it for saved. It says so now, and the file stays
+  as it was.
+- A page with a link whose address is not all ASCII is exported as a PDF.
+- Code of more than one word within a line keeps the space after it.
+
 ## 0.2.0 (2026-12-16)
 
 A new icon, and one library fewer to install.

@@ -30,18 +30,18 @@
 (package
  (name markdown)
  (allow_empty)
- (synopsis "A reader and editor of Markdown files, for Haiku and air/OS")
+ (synopsis "A Markdown reader and editor for Haiku")
  (depends
   (ocaml
    (>= 5.5))
   (guitype
    (and
-    (>= 0.6.0)
-    (< 0.7.0)))
+    (>= 0.7.0)
+    (< 0.8.0)))
   (ppx_guitype
    (and
-    (>= 0.6.0)
-    (< 0.7.0)))
+    (>= 0.7.0)
+    (< 0.8.0)))
   (cmarkit
    (>= 0.3.0))
   (eio

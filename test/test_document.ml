@@ -298,6 +298,31 @@ let copies () =
     "a word wider than the page is whole" true
     (String.equal (String.make 300 'a') (copied (String.make 300 'a')))
 
+(* Two words of code are drawn as one text, its space as wide as code's. *)
+let spaces () =
+  let measure ~bold ~(face : Guitype.Drawing.face) ~size text =
+    let wide = match face with Fixed -> 2. | Regular | Italic -> 1. in
+    wide *. measure ~bold ~face ~size text
+  in
+  let layout =
+    Layout.set ~measure
+      ~picture:(fun _ -> None)
+      ~width:400. ~em:10. (Page.of_string "`a b` c")
+  in
+  let lefts =
+    List.filter_map
+      (fun (shape : Layout.target Guitype.Drawing.t) ->
+        match shape with
+        | Area (frame, { word = Some i; _ }) -> Some (i, frame.left)
+        | Area (_, { word = None; _ }) | Shape _ -> None)
+      (Layout.draw layout ~selected:None
+         ~seen:{ left = 0.; right = 400.; top = 0.; bottom = 1000. })
+  in
+  let between = function Some a, Some b -> Some (b -. a) | _ -> None in
+  Alcotest.(check (option (float 0.01)))
+    "the code, its space and one after" (Some 35.)
+    (between (List.assoc_opt 0 lefts, List.assoc_opt 2 lefts))
+
 let wraps () =
   let words = String.concat " " (List.init 60 (fun _ -> "word")) in
   Alcotest.(check bool)
@@ -440,6 +465,7 @@ let () =
           Alcotest.test_case "a file of ours" `Quick named;
           Alcotest.test_case "copied" `Quick copies;
           Alcotest.test_case "wrapped" `Quick wraps;
+          Alcotest.test_case "code's spaces" `Quick spaces;
           Alcotest.test_case "cut into pages" `Quick cuts;
           Alcotest.test_case "a heading with its text" `Quick holds;
           Alcotest.test_case "its headings" `Quick outlines;

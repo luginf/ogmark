@@ -37,3 +37,49 @@ let is_markdown ~type_ path =
   && List.mem
        (String.lowercase_ascii (Filename.extension path))
        [ ".md"; ".markdown" ]
+
+(* On the disk when it returns: what a disk refuses, some only as a file is
+   closed. *)
+let put path bytes =
+  let file =
+    Unix.openfile path [ O_WRONLY; O_CREAT; O_TRUNC; O_CLOEXEC ] 0o644
+  in
+  let close () = Unix.close file in
+  match
+    let rec from at =
+      if at < String.length bytes then
+        from (at + Unix.write_substring file bytes at (String.length bytes - at))
+    in
+    from 0;
+    Unix.fsync file
+  with
+  | () -> close ()
+  | exception failed ->
+      let trace = Printexc.get_raw_backtrace () in
+      (match close () with () -> () | exception Unix.Unix_error _ -> ());
+      Printexc.raise_with_backtrace failed trace
+
+let write path bytes =
+  let beside =
+    Filename.concat (Filename.dirname path)
+      ("." ^ Filename.basename path ^ ".saving")
+  in
+  let remove () =
+    match Unix.unlink beside with () -> () | exception Unix.Unix_error _ -> ()
+  in
+  match
+    (match put beside bytes with
+    | () -> ()
+    (* Nothing new may be put there, though the file may be written. *)
+    | exception Unix.Unix_error ((EACCES | EPERM | EROFS), _, _) -> ());
+    match put path bytes with
+    | () -> remove ()
+    | exception Unix.Unix_error (ENOSPC, _, _) ->
+        (* Room for it once, if not for it twice. *)
+        remove ();
+        put path bytes
+  with
+  | () -> Ok ()
+  | exception Unix.Unix_error (e, _, _) ->
+      remove ();
+      Error (`File (Unix.error_message e))

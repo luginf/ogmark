@@ -135,7 +135,7 @@ let of_drawing paper ~from ~upto ~measure ~number drawing =
         Some (Show { file; frame })
     | Fill _ | Stroke _ | Text _ | Image _
     (* Nothing a page of words has. *)
-    | Field _ | Button _ | Icon _ | Gradient _ | Pixels _ ->
+    | Field _ | Button _ | Tab_row _ | Icon _ | Gradient _ | Pixels _ ->
         None
   in
   let foot number =

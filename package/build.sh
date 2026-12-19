@@ -1,8 +1,8 @@
 #!/bin/bash
-NAME=markdown VERSION=0.2.0 REVISION=1
-SUMMARY="Markdown, a reader and editor of Markdown files"
-DESCRIPTION="Opens a Markdown file as a page to read, and edits it as it is \
-written, its headings, lists and emphasis shown as they will look."
+NAME=markdown VERSION=0.2.1 REVISION=1
+SUMMARY="A Markdown reader and editor"
+DESCRIPTION="Read Markdown files as formatted pages, edit them with live \
+formatting, tick off tasks and export to PDF."
 CATEGORIES="productivity"
 LICENSE="MIT" COPYRIGHT="2026 Sente"
 HOMEPAGE="https://getsente.io"
