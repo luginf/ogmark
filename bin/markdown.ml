@@ -32,11 +32,18 @@ let mark path =
                 (Haiku.error_to_string e)))
   | Some _ | None -> ()
 
+let system_folder which =
+  match Files.folder which with
+  | Ok path -> path
+  | Error e ->
+      prerr_endline (Files.error_to_string e);
+      exit 1
+
 let mark_all () =
   let seen = Hashtbl.create 64 and found = Eio.Stream.create Int.max_int in
   let paths =
     Haiku.Query.live
-      ~volumes:[ Files.folder Home ]
+      ~volumes:[ system_folder Home ]
       (Const
          (Some
             {|((name=="*.[mM][dD]")||(name=="*.[mM][aA][rR][kK][dD][oO][wW][nN]"))|}))
@@ -59,7 +66,7 @@ let set_type ~type_ path =
 
 (* Run inside [App.main]: the file type is claimed, the query opened and the
    folder found only once the program is the system's. *)
-let program () =
+let program ~domains () =
   (match Haiku.File_type.claim markdown ~app:signature with
   | Ok () -> ()
   | Error e ->
@@ -68,7 +75,7 @@ let program () =
   mark_all ();
   Editor.make
     {
-      home = Files.folder Home;
+      home = system_folder Home;
       country = Locale.country;
       quit = App.quit;
       open_window =
@@ -77,13 +84,16 @@ let program () =
       reveal = Files.reveal;
       set_type;
       copy = Clipboard.copy;
-      save_pdf = Pdf.File.save;
+      save_pdf =
+        (fun path ~title ~paper pages ->
+          Eio.Domain_manager.run domains (fun () ->
+              Pdf.File.save path ~title ~paper pages));
     }
     ()
 
 let () =
   Log.setup ();
-  Eio_main.run @@ fun _env ->
+  Eio_main.run @@ fun env ->
   App.main ~id:signature
     ~about:
       {
@@ -97,4 +107,4 @@ let () =
         maker = "Sente";
         since = 2026;
       }
-    program
+    (program ~domains:(Eio.Stdenv.domain_mgr env))

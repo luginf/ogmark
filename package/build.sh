@@ -1,5 +1,5 @@
 #!/bin/bash
-NAME=markdown VERSION=0.2.1 REVISION=1
+NAME=markdown VERSION=0.2.2 REVISION=1
 SUMMARY="A Markdown reader and editor"
 DESCRIPTION="Read Markdown files as formatted pages, edit them with live \
 formatting, tick off tasks and export to PDF."

@@ -1,5 +1,16 @@
 # Changes
 
+## 0.2.2 (2026-12-21)
+
+The window answers while a document is exported.
+
+### Fixed
+
+- The window no longer stands still while a long document is exported as a PDF.
+- Text stands in the middle of its buttons and fields, whatever its font.
+- Markdown says so and stops when the system names no folder for its settings,
+  and no longer goes on without one.
+
 ## 0.2.1 (2026-12-19)
 
 A full disk no longer loses a document.

@@ -26,7 +26,8 @@ type outside = {
     picture:(string -> Guitype.Drawing.picture option) ->
     Pdf.File.page list) ->
     (unit, Pdf.File.error) result;
-      (** {!Pdf.File.save}. *)
+      (** {!Pdf.File.save}, away from the window's thread, as it takes a while.
+          It is asked for one file at a time. *)
 }
 (** What the window reaches beyond itself, but the documents it reads and
     writes. *)

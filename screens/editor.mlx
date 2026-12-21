@@ -486,7 +486,11 @@ let make outside () =
             && write path
         | Ok _ | Error _ -> write path)
   in
+  (* One at a time, from the panel on: two could be written over each other. *)
+  let exporting, set_exporting = R.create_signal false in
   let export_pdf () =
+    R.set set_exporting true;
+    Fun.protect ~finally:(fun () -> R.set set_exporting false) @@ fun () ->
     let folder = R.get folder in
     let title = Filename.remove_extension (R.get name) in
     match
@@ -667,7 +671,9 @@ let make outside () =
         "Save as…"
       </Menu.Item>
       <Menu.Separator />
-      <Menu.Item on_click=export_pdf>"Export as PDF…"</Menu.Item>
+      <Menu.Item enabled=(not (R.get exporting)) on_click=export_pdf>
+        "Export as PDF…"
+      </Menu.Item>
     </Menu>
   in
   let edit_menu =

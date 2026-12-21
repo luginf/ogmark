@@ -17,6 +17,7 @@ type t = {
   asked : string list ref;  (** What was asked outside, newest first. *)
   exported : pdf list ref;
   fails : bool ref;  (** Whether what is asked outside fails. *)
+  writing : unit Eio.Promise.t ref;  (** A PDF is written once it is kept. *)
 }
 
 let rec remove path =
@@ -28,7 +29,7 @@ let rec remove path =
   else Sys.remove path
 
 (* Every character is half as wide as it is high, and a picture square. *)
-let save_pdf ~fails ~exported path ~title ~paper pages =
+let save_pdf ~fails ~exported ~writing path ~title ~paper pages =
   let measure ~bold:_ ~face:_ ~size text =
     Float.of_int (String.length text) *. size /. 2.
   and picture file =
@@ -38,6 +39,7 @@ let save_pdf ~fails ~exported path ~title ~paper pages =
           : Guitype.Drawing.picture)
     else None
   in
+  Eio.Promise.await !writing;
   if !fails then Error `File
   else
     let pages = pages ~measure ~picture in
@@ -50,6 +52,7 @@ let test ?country name f =
       let folder = Filename.temp_dir "markdown" "editor" in
       Fun.protect ~finally:(fun () -> remove folder) @@ fun () ->
       let asked = ref [] and exported = ref [] and fails = ref false in
+      let writing = ref (Eio.Promise.create_resolved ()) in
       let ask what = asked := what :: !asked in
       let launch what =
         ask what;
@@ -70,9 +73,9 @@ let test ?country name f =
                  if !fails then Error (`Storage "no window") else Ok ());
              set_type = (fun ~type_ path -> ask (type_ ^ " " ^ path));
              copy = (fun text -> ask ("copy " ^ text));
-             save_pdf = save_pdf ~fails ~exported;
+             save_pdf = save_pdf ~fails ~exported ~writing;
            })
-        (fun screen -> f { screen; folder; asked; exported; fails }))
+        (fun screen -> f { screen; folder; asked; exported; fails; writing }))
 
 let count part text =
   let long = String.length part in
@@ -631,6 +634,24 @@ let exports_unsaved =
         (titles (List.length pdf.pages - 1));
       shows t {|window "• Untitled"|})
 
+let exports_once =
+  test "the window answers while a PDF is written, one at a time" (fun t ->
+      ignore (opened t "notes.md" "one\n" : string);
+      let written, finish = Eio.Promise.create () in
+      t.writing := written;
+      press t "Export as PDF…";
+      choose t [ file t "notes.pdf" ];
+      press t "Edit";
+      write t "two";
+      press t "Read";
+      shows t "two";
+      shows t {|item "Export as PDF…" disabled|};
+      Eio.Promise.resolve finish ();
+      Headless.settle t.screen;
+      Alcotest.(check int) "written once" 1 (List.length !(t.exported));
+      press t "Export as PDF…";
+      shows t {|panel "Export as PDF"|})
+
 let exports_nothing =
   test "an export that fails is said" (fun t ->
       write t "words";
@@ -669,6 +690,7 @@ let () =
         [
           exports;
           exports_unsaved;
+          exports_once;
           exports_nothing;
           paper "A4 where no country is known" (595., 842.);
           paper ~country:"GB" "A4 in Britain" (595., 842.);
