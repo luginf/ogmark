@@ -1,5 +1,15 @@
 # Changes
 
+## 0.2.3 (2026-12-21)
+
+A document opened while Markdown runs brings it to the front.
+
+### Fixed
+
+- Markdown comes to the front when a document is opened in it while it runs: it
+  stayed behind the program it was opened from.
+- About shows the version that is installed: it showed the one before.
+
 ## 0.2.2 (2026-12-21)
 
 The window answers while a document is exported.

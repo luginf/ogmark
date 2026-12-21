@@ -98,7 +98,7 @@ let () =
     ~about:
       {
         name = "Markdown";
-        version = "0.2.1";
+        version = Version.number;
         description =
           "Reads and edits Markdown files.\n\n\
            Its PDF files are written by PDFHummus, \u{a9} 2011\u{2013}2026 Gal \

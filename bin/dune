@@ -9,3 +9,15 @@
   eio
   eio_main
   logs))
+
+; What About shows is the package's version, written once, in its recipe:
+; with no version there, nothing is built.
+
+(rule
+ (with-stdout-to
+  version.ml
+  (run
+   sed
+   -nE
+   "s/^NAME=.* VERSION=([0-9.]+) .*/let number = \"\\1\"/p"
+   %{dep:../package/build.sh})))
