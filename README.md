@@ -2,9 +2,9 @@
 
 **A Markdown reader and editor for [Haiku](https://www.haiku-os.org).**
 
-Markdown opens a file as a formatted page, with its headings, lists, quotes and
-tables, and tasks you can tick. Press Edit, and the text is formatted as you
-write. Any document can be exported to PDF.
+Markdown opens a document as a finished page, ready to read. To change it, press
+Edit: the toolbar puts in headings, lists, links and tables for you, so you can
+write without learning the signs. A task on the page is ticked with a click.
 
 [![ci](https://img.shields.io/github/actions/workflow/status/sente-os/markdown/ci.yml?branch=main&label=ci)](https://github.com/sente-os/markdown/actions/workflows/ci.yml)
 [![release](https://img.shields.io/github/v/release/sente-os/markdown?label=release)](https://github.com/sente-os/markdown/releases)
@@ -15,10 +15,8 @@ write. Any document can be exported to PDF.
 
 ## Features
 
-- **A page to read**: headings, lists, quotes and tables, set as they should look.
-- **Edited as it is written**: the Markdown stays in sight, and its headings, lists and emphasis look as they will.
-- **Tasks**: ticked on the page.
-- **PDF**: any file exported as one.
+- **One document leads to another**: click a link between two of them, and the next opens in a window of its own.
+- **A PDF to send**: export a document, and its links, pictures and headings come with it.
 
 <p align="center"><img src="https://raw.githubusercontent.com/sente-os/packages/main/registry/markdown/screenshot-2.png" width="820" alt="The same document, being edited"></p>
 
