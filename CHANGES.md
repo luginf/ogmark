@@ -1,5 +1,14 @@
 # Changes
 
+## 0.2.4 (2026-12-22)
+
+Its package links to its source.
+
+### Changed
+
+- The package names its repository on GitHub as its homepage first, which
+  HaikuDepot links to, and getsente.io second.
+
 ## 0.2.3 (2026-12-21)
 
 A document opened while Markdown runs brings it to the front.
