@@ -3,9 +3,8 @@ NAME=markdown VERSION=0.2.3 REVISION=1
 SUMMARY="A Markdown reader and editor"
 DESCRIPTION="Read Markdown files as formatted pages, edit them with live \
 formatting, tick off tasks and export to PDF."
-CATEGORIES="productivity"
 LICENSE="MIT" COPYRIGHT="2026 Sente"
-HOMEPAGE="https://getsente.io"
+HOMEPAGE="https://github.com/sente-os/markdown https://getsente.io"
 . "$(dirname "$0")/../lib.sh"
 
 # Run from sente-os/packages, which has lib.sh: this folder is its
