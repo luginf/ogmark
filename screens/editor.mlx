@@ -801,6 +801,7 @@ let make outside () =
   let formatting =
     <Navigator>
       <Choice
+        fitted=true
         choices=styles
         chosen=(fun p -> same_paragraph p (Format.paragraph (now ())))
         on_choose=style

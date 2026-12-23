@@ -1,13 +1,23 @@
 # Changes
 
+## 0.2.5 (2026-12-23)
+
+What is typed after a style changes looks as it should.
+
+### Fixed
+
+- The menu of styles is as wide as its longest style, and the buttons are
+  beside it: it took up all of the toolbar.
+- What is typed after a heading's mark, or once one is deleted, looks as it
+  should. The first letter did, and the rest could keep the look from before.
+
 ## 0.2.4 (2026-12-22)
 
-Its package links to its source.
+Its link in HaikuDepot opens its source on GitHub.
 
 ### Changed
 
-- The package names its repository on GitHub as its homepage first, which
-  HaikuDepot links to, and getsente.io second.
+- Markdown's link in HaikuDepot opens its page on GitHub, where its source is.
 
 ## 0.2.3 (2026-12-21)
 
@@ -44,7 +54,7 @@ A full disk no longer loses a document.
 
 ## 0.2.0 (2026-12-16)
 
-A new icon, and one library fewer to install.
+A new icon.
 
 ### New
 

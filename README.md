@@ -4,7 +4,7 @@
 
 Markdown opens a document as a finished page, ready to read. To change it, press
 Edit: the toolbar puts in headings, lists, links and tables for you, so you can
-write without learning the signs. A task on the page is ticked with a click.
+write without learning the symbols. Tick off a task on the page with a click.
 
 [![ci](https://img.shields.io/github/actions/workflow/status/sente-os/markdown/ci.yml?branch=main&label=ci)](https://github.com/sente-os/markdown/actions/workflows/ci.yml)
 [![release](https://img.shields.io/github/v/release/sente-os/markdown?label=release)](https://github.com/sente-os/markdown/releases)
