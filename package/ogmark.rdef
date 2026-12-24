@@ -1,0 +1,23 @@
+// What Tracker and Deskbar read of ogmark: its signature, the one
+// bin/markdown.ml starts with; that each document is opened in a
+// process of its own; and that it opens Markdown and txt2tags files.
+
+resource app_signature "application/x-vnd.luginf-ogmark";
+
+resource app_flags B_MULTIPLE_LAUNCH;
+
+resource file_types message {
+	"types" = "text/markdown",
+	"types" = "text/x-txt2tags",
+	"types" = "text/plain"
+};
+
+resource app_version {
+	major  = 0,
+	middle = 1,
+	minor  = 0,
+	variety = B_APPV_DEVELOPMENT,
+	internal = 0,
+	short_info = "ogmark",
+	long_info = "Reads and edits Markdown and txt2tags files."
+};

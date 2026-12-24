@@ -127,7 +127,7 @@ let split ~wide ~width text =
 
 let same_style (a : Page.style) (b : Page.style) =
   a.bold = b.bold && a.italic = b.italic && a.code = b.code
-  && a.struck = b.struck
+  && a.struck = b.struck && a.underline = b.underline
   && Option.equal String.equal a.link b.link
 
 let set ?(tall = Float.infinity) ~(measure : measure) ~picture ~width ~em page =
@@ -194,6 +194,7 @@ let set ?(tall = Float.infinity) ~(measure : measure) ~picture ~width ~em page =
                         italic = true;
                         code = false;
                         struck = false;
+                        underline = false;
                         link = None;
                       },
                       if String.equal description "" then file else description
@@ -273,6 +274,7 @@ let set ?(tall = Float.infinity) ~(measure : measure) ~picture ~width ~em page =
         italic = false;
         code = true;
         struck = false;
+        underline = false;
         link = None;
       }
     in
@@ -606,7 +608,7 @@ let draw t ~(seen : D.rect) ~selected =
     D.text ~bold:w.style.bold ~face:(face w.style) color ~size:w.size
       { x = w.left; y = middle w }
       text
-    :: ((if Option.is_some w.style.link then
+    :: ((if Option.is_some w.style.link || w.style.underline then
            [ rule (Float.round (base +. (w.size *. 0.12))) ]
          else [])
        @ if w.style.struck then [ rule (Float.round (middle w)) ] else [])

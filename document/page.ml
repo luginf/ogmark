@@ -6,6 +6,7 @@ type style = {
   italic : bool;
   code : bool;
   struck : bool;
+  underline : bool;
   link : string option;
 }
 
@@ -33,7 +34,14 @@ type block =
 and item = { mark : mark; blocks : block list }
 
 let plain =
-  { bold = false; italic = false; code = false; struck = false; link = None }
+  {
+    bold = false;
+    italic = false;
+    code = false;
+    struck = false;
+    underline = false;
+    link = None;
+  }
 
 let plain_text inline =
   String.concat " "

@@ -1,17 +1,17 @@
 #!/bin/bash
-NAME=markdown VERSION=0.2.5 REVISION=1
-SUMMARY="A Markdown reader and editor"
-DESCRIPTION="Markdown lets you read and edit Markdown documents without any \
-clutter. It is small and simple, yet has everything you need, including \
-export to PDF."
+NAME=ogmark VERSION=0.2.5 REVISION=1
+SUMMARY="A reader and editor of Markdown, txt2tags and other documents"
+DESCRIPTION="ogmark lets you read and edit plain text documents without any \
+clutter: Markdown, txt2tags, and the syntaxes you describe in a text file. It \
+exports them to PDF."
 LICENSE="MIT" COPYRIGHT="2026 Sente"
-HOMEPAGE="https://github.com/sente-os/markdown https://getsente.io"
+HOMEPAGE="https://github.com/luginf/ogmark"
 . "$(dirname "$0")/../lib.sh"
 
 # Run from sente-os/packages, which has lib.sh: this folder is its
-# packages/markdown, and this repository its src/markdown.
-ocaml_program bin/markdown.exe apps/Markdown Markdown.rdef Icon.rdef
+# packages/ogmark, and this repository its src/ogmark.
+ocaml_program bin/markdown.exe apps/ogmark ogmark.rdef Icon.rdef
 
-deskbar_menu Markdown
+deskbar_menu ogmark
 # PDFHummus is in the program: the static library it is built with.
 create_package

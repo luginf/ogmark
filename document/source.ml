@@ -36,6 +36,19 @@ let same a b =
   | Body, Body | Section, Section | Title, Title -> true
   | (Body | Section | Title), _ -> false
 
+(* From the last byte back, a span a run of one look. *)
+let runs looks =
+  let rec next i found =
+    if i < 0 then found
+    else
+      match found with
+      | span :: rest when same span.look looks.(i) ->
+          next (i - 1) ({ span with from = i } :: rest)
+      | [] | _ :: _ ->
+          next (i - 1) ({ from = i; upto = i + 1; look = looks.(i) } :: found)
+  in
+  next (Array.length looks - 1) []
+
 let parse text =
   Cmarkit.Doc.of_string ~locs:true ~layout:true ~strict:false text
 
@@ -189,17 +202,7 @@ let spans text =
       ~inline_ext_default:nothing ()
   in
   Cmarkit.Folder.fold_doc folder () (parse text);
-  (* From the last byte back, a span a run of one look. *)
-  let rec runs i found =
-    if i < 0 then found
-    else
-      match found with
-      | span :: rest when same span.look looks.(i) ->
-          runs (i - 1) ({ span with from = i } :: rest)
-      | [] | _ :: _ ->
-          runs (i - 1) ({ from = i; upto = i + 1; look = looks.(i) } :: found)
-  in
-  runs (size - 1) []
+  runs looks
 
 let marked text mark ~from ~upto =
   let innermost found meta n =

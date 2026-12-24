@@ -1,5 +1,5 @@
-(* Markdown, a document a window: read as a page, or edited as it is
-   written. A document opened in a window that has one opens in a window of
+(* ogmark, a document a window: read as a page, or edited as it is
+   written, in Markdown or another syntax. A document opened in a window that has one opens in a window of
    its own, in a process of its own, as StyledEdit's do. *)
 
 open Guitype
@@ -11,8 +11,8 @@ module History = Document.History
 module Layout = Document.Layout
 module Page = Document.Page
 module Source = Document.Source
-
-let markdown = "text/markdown"
+module Syntax = Document.Syntax
+module Syntaxes = Document.Syntaxes
 
 type outside = {
   home : string;
@@ -23,6 +23,9 @@ type outside = {
   reveal : string -> (unit, Files.error) result;
   set_type : type_:string -> string -> unit;
   copy : string -> unit;
+  syntaxes : Syntax.t list;
+  syntax : unit -> string option;
+  keep_syntax : string -> unit;
   save_pdf :
     string ->
     title:string ->
@@ -61,13 +64,13 @@ let load path : (stored, error) result =
   Ok { path; contents; modified }
 
 (* In place, so what Tracker keeps on the file stays on it. *)
-let store outside path contents : (stored, error) result =
+let store outside ~(syntax : Syntax.t) path contents : (stored, error) result =
   let ( let* ) = Result.bind in
   let is_new = not (Sys.file_exists path) in
   let* () = File.write path (File.to_bytes contents) in
   let* modified = modified path in
   (* The system knows it by its name too. *)
-  if is_new then outside.set_type ~type_:markdown path;
+  if is_new then outside.set_type ~type_:syntax.mime path;
   Ok { path; contents; modified }
 
 let new_window outside arguments =
@@ -120,11 +123,6 @@ let is_web address =
     (fun prefix -> String.starts_with ~prefix (String.lowercase_ascii address))
     [ "http://"; "https://"; "mailto:"; "ftp://"; "gopher://"; "gemini://" ]
 
-let is_markdown path =
-  List.mem
-    (String.lowercase_ascii (Filename.extension path))
-    [ ".md"; ".markdown" ]
-
 (* Only a document is opened: anything else a file says to open is shown in
    its folder, as it may be a program. *)
 let follow outside ~folder address =
@@ -137,7 +135,8 @@ let follow outside ~folder address =
     if not (Sys.file_exists path) then
       Dialog.tell ~kind:Stop
         (Printf.sprintf "There is no \u{201c}%s\u{201d}." address)
-    else if is_markdown path then new_window outside [ path ]
+    else if Option.is_some (Syntaxes.of_path outside.syntaxes path) then
+      new_window outside [ path ]
     else
       match outside.reveal path with
       | Ok () -> ()
@@ -351,6 +350,28 @@ let tools : tool Tools.tool list list =
     ];
   ]
 
+(* Whether the syntax has what the tool writes. *)
+let offers (syntax : Syntax.t) = function
+  | Mark mark -> Option.is_some (syntax.delimiter mark)
+  | Make paragraph -> syntax.offers paragraph
+  | Link -> Option.is_some syntax.link
+  | Image -> Option.is_some syntax.image
+  | Table -> Option.is_some syntax.table
+
+(* The toolbar of a syntax: the tools it has. *)
+let toolbar ~lit ~use syntax =
+  let tools =
+    List.filter
+      (fun group -> not (List.is_empty group))
+      (List.map
+         (List.filter (fun (tool : tool Tools.tool) -> offers syntax tool.value))
+         tools)
+  in
+  R.Const
+    (Tools.make ~tools:(Const tools)
+       ~lit:(R.Derived (fun () -> lit))
+       ~on_press:use ())
+
 (* The one the window is in is pressed in. *)
 let modes : mode Tools.tool list list =
   [
@@ -400,6 +421,17 @@ let make outside () =
   let stored, set_stored = R.create_signal None in
   let history, set_history = R.create_signal (History.start (start_of "")) in
   let mode, set_mode = R.create_signal Edit in
+  (* The one a new document, or a file of no known name, is taken to be in. *)
+  let preferred () =
+    Option.value
+      (Option.bind (outside.syntax ()) (Syntaxes.named outside.syntaxes))
+      ~default:Syntaxes.default
+  in
+  (* The one a file of this name is in, or else [otherwise]. *)
+  let syntax_of path ~otherwise =
+    Option.value (Syntaxes.of_path outside.syntaxes path) ~default:otherwise
+  in
+  let syntax, set_syntax = R.create_signal ~equals:( == ) (preferred ()) in
   let now () = History.now (R.get history) in
   let text = R.create_memo ~equals:String.equal (fun () -> (now ()).text) in
   let kept () =
@@ -423,12 +455,12 @@ let make outside () =
         | Some { path; _ } -> Filename.dirname path
         | None -> outside.home)
   in
-  let page = R.create_memo (fun () -> Page.of_string (R.get text)) in
+  let page = R.create_memo (fun () -> (R.get syntax).page (R.get text)) in
   let words =
     R.create_memo ~equals:Int.equal (fun () -> Page.words (R.get page))
   in
   let spans =
-    R.create_memo (fun () -> List.map span (Source.spans (R.get text)))
+    R.create_memo (fun () -> List.map span ((R.get syntax).spans (R.get text)))
   in
   let change f =
     R.update set_history (fun history ->
@@ -444,9 +476,18 @@ let make outside () =
 
   (* Writes the document to [path]: whether it did. *)
   let write path =
-    match store outside path { (kept ()) with text = R.get text } with
+    (* A name of its own says the syntax of a file saved there the first time;
+       saved again, it keeps the one chosen. *)
+    let syntax =
+      match R.get stored with
+      | Some stored when String.equal stored.path path -> R.get syntax
+      | Some _ | None -> syntax_of path ~otherwise:(R.get syntax)
+    in
+    match store outside ~syntax path { (kept ()) with text = R.get text } with
     | Ok written ->
-        R.set set_stored (Some written);
+        R.batch (fun () ->
+            R.set set_stored (Some written);
+            R.set set_syntax syntax);
         true
     | Error e ->
         (* What was written of it is no other program's change. *)
@@ -463,7 +504,12 @@ let make outside () =
   in
   let save_as () =
     let folder = R.get folder and is_new = Option.is_none (R.get stored) in
-    let name = if is_new then "Untitled.md" else R.get name in
+    let name =
+      if is_new then
+        "Untitled"
+        ^ Option.value (List.nth_opt (R.get syntax).extensions 0) ~default:""
+      else R.get name
+    in
     match Dialog.save_file ~title:"Save as" ~folder ~name () with
     | Some path -> write path
     | None -> false
@@ -531,6 +577,7 @@ let make outside () =
     | Ok loaded ->
         R.batch (fun () ->
             R.set set_stored (Some loaded);
+            R.set set_syntax (syntax_of path ~otherwise:(preferred ()));
             R.set set_history (History.start (start_of loaded.contents.text));
             R.set set_mode Read)
     | Error e ->
@@ -557,7 +604,7 @@ let make outside () =
     | Follow address -> follow outside ~folder:(R.get folder) address
     | Tick at -> (
         let { text; from; upto } : Format.t = now () in
-        match Source.task_at text at with
+        match (R.get syntax).task_at text at with
         | Error () -> ()
         | Ok ticked ->
             let was_saved =
@@ -581,24 +628,48 @@ let make outside () =
               (String.length file - String.length beside)
           else file
         in
-        change (Format.image ~file)
+        change (Format.image ~syntax:(R.get syntax) ~file)
   in
-  let use = function
-    | Mark mark -> change (Format.mark mark)
-    | Make paragraph -> change (Format.make paragraph)
-    | Link -> change Format.link
+  let is_at paragraph =
+    same_paragraph paragraph (Format.paragraph ~syntax:(R.get syntax) (now ()))
+  in
+  let use tool =
+    let syntax = R.get syntax in
+    match tool with
+    | Mark mark -> change (Format.mark ~syntax mark)
+    | Make paragraph -> change (Format.make ~syntax paragraph)
+    | Link -> change (Format.link ~syntax)
     | Image -> image ()
-    | Table -> change Format.table
+    | Table -> change (Format.table ~syntax)
   in
   let lit = function
-    | Mark mark -> Format.is_marked mark (now ())
-    | Make paragraph -> same_paragraph paragraph (Format.paragraph (now ()))
+    | Mark mark -> Format.is_marked ~syntax:(R.get syntax) mark (now ())
+    | Make paragraph -> is_at paragraph
     | Link | Image | Table -> false
   in
   let style paragraph =
     (* Made again what it is already, a heading would be none. *)
-    if not (same_paragraph paragraph (Format.paragraph (now ()))) then
-      change (Format.make paragraph)
+    if not (is_at paragraph) then
+      change (Format.make ~syntax:(R.get syntax) paragraph)
+  in
+  let offers_now tool = offers (R.get syntax) tool in
+  (* Whether the menu of styles has it: words with no style always are. *)
+  let listed : Format.paragraph -> bool = function
+    | Text -> true
+    | (Heading _ | Bullets | Numbers | Tasks | Quote) as paragraph ->
+        offers_now (Make paragraph)
+  in
+  (* Where the syntax is among them all, and so its toolbar. *)
+  let current_syntax () =
+    let chosen = R.get syntax in
+    Option.value
+      (List.find_index (fun s -> s == chosen) outside.syntaxes)
+      ~default:0
+  in
+  (* The text is read anew, not converted. *)
+  let choose_syntax (chosen : Syntax.t) =
+    R.set set_syntax chosen;
+    outside.keep_syntax chosen.name
   in
 
   let area =
@@ -610,7 +681,8 @@ let make outside () =
                   R.update set_history (fun history ->
                       let typed : Format.t = { text; from; upto } in
                       History.typed
-                        (Format.entered ~before:(History.now history) typed)
+                        (Format.entered ~syntax:(R.get syntax)
+                           ~before:(History.now history) typed)
                         history))
     />
   in
@@ -716,20 +788,23 @@ let make outside () =
     <Menu title="Format">
       <Menu.Item
         shortcut=(Command (Char 'b'))
-        enabled=(is_editing ())
+        enabled=(is_editing () && offers_now (Mark Bold))
         on_click=(marked Bold)>
         "Bold"
       </Menu.Item>
       <Menu.Item
         shortcut=(Command (Char 'i'))
-        enabled=(is_editing ())
+        enabled=(is_editing () && offers_now (Mark Italic))
         on_click=(marked Italic)>
         "Italic"
       </Menu.Item>
-      <Menu.Item enabled=(is_editing ()) on_click=(marked Struck)>
+      <Menu.Item
+        enabled=(is_editing () && offers_now (Mark Struck))
+        on_click=(marked Struck)>
         "Strikethrough"
       </Menu.Item>
-      <Menu.Item enabled=(is_editing ()) on_click=(marked Code)>
+      <Menu.Item
+        enabled=(is_editing () && offers_now (Mark Code)) on_click=(marked Code)>
         "Code"
       </Menu.Item>
       <Menu.Separator />
@@ -741,46 +816,56 @@ let make outside () =
       </Menu.Item>
       <Menu.Item
         shortcut=(Command (Char '1'))
-        enabled=(is_editing ())
+        enabled=(is_editing () && offers_now (Make (Heading 1)))
         on_click=(styled (Heading 1))>
         "Heading 1"
       </Menu.Item>
       <Menu.Item
         shortcut=(Command (Char '2'))
-        enabled=(is_editing ())
+        enabled=(is_editing () && offers_now (Make (Heading 2)))
         on_click=(styled (Heading 2))>
         "Heading 2"
       </Menu.Item>
       <Menu.Item
         shortcut=(Command (Char '3'))
-        enabled=(is_editing ())
+        enabled=(is_editing () && offers_now (Make (Heading 3)))
         on_click=(styled (Heading 3))>
         "Heading 3"
       </Menu.Item>
       <Menu.Separator />
-      <Menu.Item enabled=(is_editing ()) on_click=(made Bullets)>
+      <Menu.Item
+        enabled=(is_editing () && offers_now (Make Bullets))
+        on_click=(made Bullets)>
         "Bulleted list"
       </Menu.Item>
-      <Menu.Item enabled=(is_editing ()) on_click=(made Numbers)>
+      <Menu.Item
+        enabled=(is_editing () && offers_now (Make Numbers))
+        on_click=(made Numbers)>
         "Numbered list"
       </Menu.Item>
-      <Menu.Item enabled=(is_editing ()) on_click=(made Tasks)>
+      <Menu.Item
+        enabled=(is_editing () && offers_now (Make Tasks)) on_click=(made Tasks)>
         "Task list"
       </Menu.Item>
-      <Menu.Item enabled=(is_editing ()) on_click=(made Quote)>
+      <Menu.Item
+        enabled=(is_editing () && offers_now (Make Quote)) on_click=(made Quote)>
         "Quote"
       </Menu.Item>
       <Menu.Separator />
       <Menu.Item
         shortcut=(Command (Char 'k'))
-        enabled=(is_editing ())
+        enabled=(is_editing () && offers_now Link)
         on_click=(fun () -> use Link)>
         "Link"
       </Menu.Item>
-      <Menu.Item enabled=(is_editing ()) on_click=(fun () -> use Image)>
+      <Menu.Item
+        enabled=(is_editing () && offers_now Image)
+        on_click=(fun () -> use Image)>
         "Image…"
       </Menu.Item>
-      <Menu.Item enabled=(is_editing ()) on_click=(fun () -> use Table)>
+      <Menu.Item
+        enabled=(is_editing () && offers_now Table)
+        on_click=(fun () -> use Table)>
         "Table"
       </Menu.Item>
     </Menu>
@@ -795,6 +880,13 @@ let make outside () =
         shortcut=(Command (Char 'e')) checked=(is_editing ()) on_click=turn>
         "Edit"
       </Menu.Item>
+      <Menu.Separator />
+      <Menu.Choice
+        title="Syntax"
+        choices=(List.map (fun (s : Syntax.t) -> (s.name, s)) outside.syntaxes)
+        chosen=(fun s -> s == R.get syntax)
+        on_choose=choose_syntax
+      />
     </Menu>
   in
   let menus = [ file_menu; edit_menu; format_menu; view_menu ] in
@@ -802,11 +894,13 @@ let make outside () =
     <Navigator>
       <Choice
         fitted=true
-        choices=styles
-        chosen=(fun p -> same_paragraph p (Format.paragraph (now ())))
+        choices=(List.filter (fun (_, paragraph) -> listed paragraph) styles)
+        chosen=is_at
         on_choose=style
       />
-      <Tools tools lit on_press=use />
+      (Pages.make ~shown:(R.Derived current_syntax)
+         ~children:(List.map (toolbar ~lit ~use) outside.syntaxes)
+         ())
       <Glue />
     </Navigator>
   in

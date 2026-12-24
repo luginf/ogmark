@@ -32,12 +32,6 @@ let to_bytes { text; returns; marked } =
   in
   if marked then mark ^ text else text
 
-let is_markdown ~type_ path =
-  String.starts_with ~prefix:"text/" (String.lowercase_ascii type_)
-  && List.mem
-       (String.lowercase_ascii (Filename.extension path))
-       [ ".md"; ".markdown" ]
-
 (* On the disk when it returns: what a disk refuses, some only as a file is
    closed. *)
 let put path bytes =

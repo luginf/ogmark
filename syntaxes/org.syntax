@@ -1,0 +1,52 @@
+# Org mode, as ogmark reads it. This file is also how a syntax of one's own is
+# written: a line a thing, "name = value". A line starting with # is a note.
+#
+# In a value, $text is the words, $url an address and $file a picture. A value
+# in double quotes keeps the spaces it starts with. A name may be said several
+# times: the first is what the toolbar writes, and all are read.
+#
+# Lines:  heading1 to heading6, bullet, number (1 stands for any number), task,
+#         done, quote, comment
+# Runs:   bold, italic, underline, strike, code, inline-comment, link, image
+# Blocks: comment-block, code-block, quote-block, as "opening ... closing"
+# Others: rule, table (what parts its cells), table-head (what heads one)
+#
+# What is not said is not offered in the toolbar.
+
+name = Org
+extensions = .org
+type = text/x-org
+
+heading1 = * $text
+heading2 = ** $text
+heading3 = *** $text
+heading4 = **** $text
+heading1 = #+TITLE: $text
+
+bullet = - $text
+bullet = + $text
+number = 1. $text
+number = 1) $text
+task = - [ ] $text
+done = - [X] $text
+
+comment = # $text
+comment = #+$text
+comment-block = #+BEGIN_COMMENT ... #+END_COMMENT
+code-block = #+BEGIN_SRC ... #+END_SRC
+code-block = #+BEGIN_EXAMPLE ... #+END_EXAMPLE
+quote-block = #+BEGIN_QUOTE ... #+END_QUOTE
+
+bold = *$text*
+italic = /$text/
+underline = _$text_
+strike = +$text+
+code = ~$text~
+code = =$text=
+
+link = [[$url][$text]]
+link = [[$url]]
+image = [[$file]]
+
+rule = -----
+table = |

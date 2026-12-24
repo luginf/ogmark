@@ -5,6 +5,7 @@ type style = {
   italic : bool;
   code : bool;
   struck : bool;
+  underline : bool;
   link : string option;
 }
 
@@ -34,6 +35,9 @@ type block =
   | Rule
 
 and item = { mark : mark; blocks : block list }
+
+val plain : style
+(** Words with no mark. *)
 
 val of_string : string -> block list
 

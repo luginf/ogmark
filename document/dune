@@ -1,3 +1,17 @@
 (library
  (name document)
  (libraries guitype cmarkit unix))
+
+; The syntaxes that come with the program, as it holds them.
+
+(rule
+ (with-stdout-to
+  examples.ml
+  (progn
+   (echo "let org = {syntax|%{read:../syntaxes/org.syntax}|syntax}\n")
+   (echo
+    "let dokuwiki = {syntax|%{read:../syntaxes/dokuwiki.syntax}|syntax}\n")
+   (echo "let typst = {syntax|%{read:../syntaxes/typst.syntax}|syntax}\n")
+   (echo "let all = [ (\"org.syntax\", org);\n")
+   (echo "  (\"dokuwiki.syntax\", dokuwiki);\n")
+   (echo "  (\"typst.syntax\", typst) ]\n"))))

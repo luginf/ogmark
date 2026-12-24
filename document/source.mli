@@ -21,6 +21,12 @@ type look = {
 type span = { from : int; upto : int; look : look }
 (** The bytes from [from] up to [upto], without it. *)
 
+val plain : look
+(** Words with no mark. *)
+
+val runs : look array -> span list
+(** The look of each byte of a text, as spans. *)
+
 val spans : string -> span list
 (** The whole text's, in order, each where the last ends. *)
 

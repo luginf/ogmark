@@ -8,4 +8,4 @@
 (test
  (name test_editor)
  (modules test_editor)
- (libraries markdown_screens pdf guitype eio eio_main unix alcotest))
+ (libraries markdown_screens document pdf guitype eio eio_main unix alcotest))

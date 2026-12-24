@@ -1,41 +1,30 @@
-# Markdown
+# ogmark
 
-**A Markdown reader and editor for [Haiku](https://www.haiku-os.org).**
+**A reader and editor of plain text documents for [Haiku](https://www.haiku-os.org).**
 
-Markdown lets you read and edit Markdown documents without any clutter. It is
-small and simple, yet has everything you need, including export to PDF.
-
-[![ci](https://img.shields.io/github/actions/workflow/status/sente-os/markdown/ci.yml?branch=main&label=ci)](https://github.com/sente-os/markdown/actions/workflows/ci.yml)
-[![release](https://img.shields.io/github/v/release/sente-os/markdown?label=release)](https://github.com/sente-os/markdown/releases)
-[![licence](https://img.shields.io/badge/licence-MIT-blue)](LICENSE)
-![For Haiku](https://img.shields.io/badge/for-Haiku-f2cb5c)
-
-<p align="center"><img src="https://raw.githubusercontent.com/sente-os/packages/main/registry/markdown/screenshot-1.png" width="820" alt="A document in Markdown, as a page to read"></p>
+ogmark is a fork of Sente's [Markdown](https://github.com/sente-os/markdown).
+It reads and edits Markdown, txt2tags, and the syntaxes you describe in a text
+file, and exports them to PDF.
 
 ## Features
 
 - **Ready to read**: a document opens as a finished page, and you tick off its tasks with a click.
 - **No symbols to learn**: press Edit, and the toolbar puts in headings, lists, links and tables for you.
 - **One document leads to another**: click a link between two of them, and the next opens in a window of its own.
+- **Your syntax**: Markdown, txt2tags, plain text, Org, DokuWiki and Typst, chosen in View, Syntax; the one last chosen is that of a new document.
 - **A PDF to send**: export a document, and its links, pictures and headings come with it.
 
-<p align="center"><img src="https://raw.githubusercontent.com/sente-os/packages/main/registry/markdown/screenshot-2.png" width="820" alt="The same document, being edited"></p>
+## Syntaxes of your own
+
+A syntax is a file whose name ends in `.syntax`, in the folder `ogmark_syntaxes`
+of Haiku's settings (`~/config/settings`). The folder is made the first time,
+with [Org](syntaxes/org.syntax), [DokuWiki](syntaxes/dokuwiki.syntax) and
+[Typst](syntaxes/typst.syntax): `org.syntax` says how one is written. Change
+them, remove them or add yours; windows opened afterwards read them.
 
 ## Install
 
-On Haiku, 64-bit Intel or AMD:
-
-```sh
-pkgman add-repo https://pkg.getsente.io/haiku/x86_64
-pkgman install markdown
-```
-
-On [air/OS](https://airos.works), 64-bit ARM:
-
-```sh
-pkgman add-repo https://pkg.getsente.io/airos/arm64
-pkgman install markdown
-```
+No package is published yet.
 
 ## Contributing
 

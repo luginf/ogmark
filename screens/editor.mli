@@ -1,5 +1,5 @@
-(** Markdown's window: one document, read as a page or edited as it is written.
-*)
+(** ogmark's window: one document, read as a page or edited as it is written, in
+    one of the syntaxes it is given. *)
 
 type outside = {
   home : string;
@@ -18,6 +18,11 @@ type outside = {
   set_type : type_:string -> string -> unit;
       (** Gives a file just made its type, where the system keeps one. *)
   copy : string -> unit;  (** Puts a text on the clipboard. *)
+  syntaxes : Document.Syntax.t list;
+      (** Those a document may be written in, as the menu has them. *)
+  syntax : unit -> string option;
+      (** The name of the syntax the person last chose, if they did. *)
+  keep_syntax : string -> unit;  (** Keeps the one they choose. *)
   save_pdf :
     string ->
     title:string ->
@@ -31,9 +36,6 @@ type outside = {
 }
 (** What the window reaches beyond itself, but the documents it reads and
     writes. *)
-
-val markdown : string
-(** The type of a Markdown file. *)
 
 val make : outside -> unit -> unit
 (** Opens the window, empty; it takes the files the program is given to open. *)

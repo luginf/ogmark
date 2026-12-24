@@ -5,6 +5,8 @@ module Page = Document.Page
 module File = Document.File
 module Layout = Document.Layout
 
+let syntax = Document.Markdown.syntax
+
 (* A text with what is selected between two bars, or the caret at one. *)
 let of_bars s : Format.t =
   match String.split_on_char '$' s with
@@ -26,7 +28,7 @@ let turns name f before after =
       Alcotest.(check string) name after (to_bars (f (of_bars before))))
 
 let marks =
-  let bold = Format.mark Bold and italic = Format.mark Italic in
+  let bold = Format.mark ~syntax Bold and italic = Format.mark ~syntax Italic in
   [
     turns "a selection" bold "a $word$ here" "a **$word$** here";
     turns "and back" bold "a **$word$** here" "a $word$ here";
@@ -40,14 +42,14 @@ let marks =
     turns "italic in bold" italic "**a $word$ b**" "**a *$word$* b**";
     turns "italic off in bold" italic "***wo$rd***" "**wo$rd**";
     turns "letters past ASCII" italic "caf$é" "*caf$é*";
-    turns "code" (Format.mark Code) "run $make$ now" "run `$make$` now";
-    turns "struck" (Format.mark Struck) "~~no$~~" "no$";
+    turns "code" (Format.mark ~syntax Code) "run $make$ now" "run `$make$` now";
+    turns "struck" (Format.mark ~syntax Struck) "~~no$~~" "no$";
     turns "each line of several" bold "$one\n\ntwo$" "**$one**\n\n**two$**";
     turns "past a list's marks" bold "$- one\n- two$" "- **$one**\n- **two$**";
   ]
 
 let paragraphs =
-  let make = Format.make in
+  let make = Format.make ~syntax in
   [
     turns "a heading" (make (Heading 2)) "na$me" "## na$me";
     turns "another level" (make (Heading 1)) "## na$me" "# na$me";
@@ -64,15 +66,17 @@ let paragraphs =
 
 let inserted =
   [
-    turns "a link of a selection" Format.link "see $here$"
+    turns "a link of a selection" (Format.link ~syntax) "see $here$"
       "see [here]($https://$)";
-    turns "a link" Format.link "see $" "see [$text$](https://)";
-    turns "a picture" (Format.image ~file:"a b.png") "$" "![](<a b.png>)$";
-    turns "a table in an empty text" Format.table "$"
+    turns "a link" (Format.link ~syntax) "see $" "see [$text$](https://)";
+    turns "a picture"
+      (Format.image ~syntax ~file:"a b.png")
+      "$" "![](<a b.png>)$";
+    turns "a table in an empty text" (Format.table ~syntax) "$"
       "| $Heading$ | Heading |\n\
        | ------- | ------- |\n\
        | Cell    | Cell    |\n\n";
-    turns "a table after a line" Format.table "o$ne\nnext"
+    turns "a table after a line" (Format.table ~syntax) "o$ne\nnext"
       "one\n\n\
        | $Heading$ | Heading |\n\
        | ------- | ------- |\n\
@@ -86,7 +90,8 @@ let enter before =
       String.sub t.text 0 t.from ^ "\n"
       ^ String.sub t.text t.from (String.length t.text - t.from)
     in
-    Format.entered ~before:t { text; from = t.from + 1; upto = t.from + 1 }
+    Format.entered ~syntax ~before:t
+      { text; from = t.from + 1; upto = t.from + 1 }
   in
   turns before f before
 
@@ -187,9 +192,14 @@ let tools_stay_inside =
           let (made : Format.t) = f t in
           0 <= made.from && made.from <= made.upto
           && made.upto <= String.length made.text)
-        (Format.[ link; table; image ~file:"a" ]
-        @ List.map Format.mark Source.[ Bold; Italic; Struck; Code ]
-        @ List.map Format.make [ Heading 1; Bullets; Numbers; Tasks; Quote ]))
+        ([
+           Format.link ~syntax;
+           Format.table ~syntax;
+           Format.image ~syntax ~file:"a";
+         ]
+        @ List.map (Format.mark ~syntax) Source.[ Bold; Italic; Struck; Code ]
+        @ List.map (Format.make ~syntax)
+            [ Heading 1; Bullets; Numbers; Tasks; Quote ]))
 
 let ticks () =
   let check name expected text at =
@@ -429,24 +439,479 @@ let named () =
       Alcotest.(check bool)
         (type_ ^ " " ^ path)
         expected
-        (Document.File.is_markdown ~type_ path))
+        (Option.is_some
+           (Document.Syntaxes.of_file Document.Syntaxes.builtin ~type_ path)))
     [
       ("text/plain", "/boot/home/notes.md", true);
       ("text/plain", "/boot/home/NOTES.MD", true);
       ("text/plain", "/boot/home/notes.markdown", true);
       ("text/html", "/boot/home/README.md", true);
       ("text/markdown", "/boot/home/notes.md", true);
+      ("text/plain", "/boot/home/notes.t2t", true);
       ("text/plain", "/boot/home/notes", false);
-      ("text/plain", "/boot/home/notes.txt", false);
+      ("text/plain", "/boot/home/notes.txt", true);
       ("text/plain", "/boot/home/folder.md/notes", false);
       ("application/x-vnd.sente-game", "/boot/home/Sonic.md", false);
       ("application/octet-stream", "/boot/home/Sonic.md", false);
     ]
 
+(* txt2tags *)
+
+module T2t = Document.Txt2tags
+
+let t2t = T2t.syntax
+
+let t2t_tools =
+  let mark = Format.mark ~syntax:t2t and make = Format.make ~syntax:t2t in
+  [
+    turns "bold" (mark Bold) "a $word$ here" "a **$word$** here";
+    turns "italic and back, in the header" (mark Italic) "a //wo$rd// here"
+      "a wo$rd here";
+    turns "code" (mark Code) "$make$" "``$make$``";
+    turns "a title" (make (Heading 2)) "na$me" "== na$me ==";
+    turns "another level" (make (Heading 1)) "== na$me ==" "= na$me =";
+    turns "no title" (make (Heading 2)) "== na$me ==" "na$me";
+    turns "a title's label kept" (make (Heading 1)) "\n== na$me ==[l]"
+      "\n= na$me =[l]";
+    turns "an empty title" (make (Heading 1)) "$" "= $ =";
+    turns "and none again" (make (Heading 1)) "= $ =" "$";
+    turns "numbers" (make Numbers) "$one\ntwo$" "+ $one\n+ two$";
+    turns "a quote" (make Quote) "on$e" "\ton$e";
+    turns "bold in a title" (mark Bold) "= a $word$ =" "= a **$word$** =";
+    turns "a link" (Format.link ~syntax:t2t) "see $here$"
+      "see [here $https://$]";
+    turns "a picture"
+      (Format.image ~syntax:t2t ~file:"a b.png")
+      "$" "[a%20b.png]$";
+    turns "a table" (Format.table ~syntax:t2t) "$"
+      "|| $Heading$ | Heading |\n| Cell    | Cell    |\n\n";
+  ]
+
+let t2t_entered =
+  let enter (t : Format.t) =
+    let text =
+      String.sub t.text 0 t.from ^ "\n"
+      ^ String.sub t.text t.from (String.length t.text - t.from)
+    in
+    Format.entered ~syntax:t2t ~before:t
+      { text; from = t.from + 1; upto = t.from + 1 }
+  in
+  [
+    turns "a numbered item" enter "+ one$" "+ one\n+ $";
+    turns "out of a list" enter "- one\n- $" "- one\n\n\n$";
+    turns "quoted" enter "\ta$" "\ta\n\t$";
+    turns "after a title" enter "\n= one$ =" "\n= one =\n$";
+    turns "within a title" enter "\n= on$e =\nx" "\n= one =\n$\nx";
+  ]
+
+(* A block in a few characters, to compare what a text says. *)
+let rec shape (b : Page.block) =
+  let words inlines =
+    String.concat ""
+      (List.map
+         (function
+           | Page.Words (style, text) ->
+               let mark on sign text =
+                 if on then sign ^ text ^ sign else text
+               in
+               let text = mark style.bold "*" text in
+               let text = mark style.italic "/" text in
+               let text = mark style.underline "_" text in
+               let text = mark style.struck "~" text in
+               let text = mark style.code "`" text in
+               Option.fold style.link ~none:text ~some:(fun address ->
+                   "<" ^ text ^ " " ^ address ^ ">")
+           | Break -> "\\"
+           | Picture { file; description = _ } -> "!" ^ file)
+         inlines)
+  in
+  let all blocks = String.concat " " (List.map shape blocks) in
+  match b with
+  | Heading (level, inlines) ->
+      "H" ^ Int.to_string level ^ "(" ^ words inlines ^ ")"
+  | Paragraph inlines -> "P(" ^ words inlines ^ ")"
+  | Code text -> "C(" ^ text ^ ")"
+  | Quote inside -> "Q(" ^ all inside ^ ")"
+  | List items ->
+      "L("
+      ^ String.concat ","
+          (List.map
+             (fun (item : Page.item) ->
+               (match item.mark with
+                 | Bullet -> "-"
+                 | Number n -> Int.to_string n
+                 | Task _ -> "?")
+               ^ all item.blocks)
+             items)
+      ^ ")"
+  | Table { aligns; heads; rows } ->
+      let row cells = String.concat "|" (List.map words cells) in
+      "T("
+      ^ String.concat ""
+          (List.map
+             (function Page.Left -> "l" | Center -> "c" | Right -> "r")
+             aligns)
+      ^ " [" ^ row heads ^ "] "
+      ^ String.concat ";" (List.map row rows)
+      ^ ")"
+  | Rule -> "R"
+
+let says name text expected =
+  Alcotest.test_case name `Quick (fun () ->
+      Alcotest.(check string)
+        name expected
+        (String.concat " " (List.map shape (t2t.page text))))
+
+let plain_pages =
+  let reads name text expected =
+    Alcotest.test_case name `Quick (fun () ->
+        Alcotest.(check string)
+          name expected
+          (String.concat " " (List.map shape (Document.Plain.syntax.page text))))
+  in
+  [
+    reads "marks are words" "# a\n\n  **b**  c\n" "C(# a\n\n  **b**  c)";
+    reads "nothing" "" "";
+  ]
+
+let t2t_pages =
+  [
+    says "no header" "T **x**\nAuthor\nDate\nbody" "P(T *x* Author Date body)";
+    says "comments" "\none\n% two\nthree\n%%%\nfour\n%%%\n%!target: html"
+      "P(one three)";
+    says "not comments" "\n100% sure\n  % indented\n%%date"
+      "P(100% sure % indented %%date)";
+    says "comments that look like macros" "\nx\n%%TODO y\n%%dates" "P(x)";
+    says "accented labels" "\n= A =[été]" "H1(A)";
+    says "prose in brackets" "\n[le café] [vraiment ?!]"
+      "P([le café] [vraiment ?!])";
+    says "a percent kept as code" "\n```\n% kept\n```" "C(% kept)";
+    says "titles" "\n= A =\n== B ==[lab-1]\n+ C +\n++ D ++\n+ E +"
+      "H1(A) H2(B) H1(1. C) H2(1.1. D) H1(2. E)";
+    says "not titles" "\n= a\n== b =" "P(= a == b =)";
+    says "marks" "\n**b** //i// __u__ --s-- ``m``" "P(*b* /i/ _u_ ~s~ `m`)";
+    says "marks glued to their words" "\n** a ** ****b**** c**d e**f"
+      "P(** a ** ***b*** c*d e*f)";
+    says "no marks within" "\n\"\"**a**\"\" ``//b//``" "P(**a** `//b//`)";
+    says "addresses" "\nhttp://a.org//b//c, www.d.org or e@f.org."
+      "P(<http://a.org//b//c http://a.org//b//c>, <www.d.org http://www.d.org> \
+       or <e@f.org mailto:e@f.org>.)";
+    says "links" "\n[a **b** other.t2t] [c d]"
+      "P(<a  other.t2t><*b* other.t2t> <c d>)";
+    says "pictures" "\n[a.png] [[b.png] http://c.org]" "P(!a.png !b.png)";
+    says "lists" "\n- a\n  more\n  + b\n  + c\n- d\n\n\ne"
+      "L(-P(a more) L(1P(b),2P(c)),-P(d)) P(e)";
+    says "a blank in a list" "\n- a\n\nstill\n\n\nout"
+      "L(-P(a) P(still)) P(out)";
+    says "an item with no words ends it" "\n- a\n-\nb" "L(-P(a)) P(b)";
+    says "a title ends it" "\n- a\n\n= b =" "L(-P(a)) H1(b)";
+    says "terms" "\n: a\n  b" "P(*a*) P(b)";
+    says "quotes" "\n\ta\n\t\tb\n\tc" "Q(P(a) Q(P(b)) P(c))";
+    says "a mark closed after an address" "\n**a http://b.org**"
+      "P(*a *<*http://b.org* http://b.org>)";
+    says "no list nor title in a quote" "\n\t- a\n\t= b =" "Q(P(- a = b =))";
+    says "a rule of equal signs" "\n=------------------=" "R";
+    says "areas" "\n``` a\n\"\"\" **b**\n'''\n<c>\n'''" "C(a) P(**b** ) C(<c>)";
+    says "a table" "\n|| A | B |\n| c |  d  |\n|    e | |" "T(rc [A|B] c|d;e|)";
+    says "rules" "\n--------------------\n====================" "R R";
+  ]
+
+let t2t_looks () =
+  Alcotest.(check (list (pair (pair int int) (pair bool bool))))
+    "spans"
+    [
+      ((0, 3), (false, false));
+      ((3, 5), (false, true));
+      ((5, 6), (true, false));
+      ((6, 8), (false, true));
+      ((8, 9), (false, false));
+      ((9, 12), (false, true));
+    ]
+    (List.map
+       (fun (s : Source.span) ->
+         ((s.from, s.upto), (s.look.bold, s.look.muted)))
+       (t2t.spans "\na **b**\n% c"))
+
+(* Whatever is written is read, its spans from its first byte to its last. *)
+let t2t_covers =
+  QCheck2.Test.make ~count:5000 ~name:"txt2tags reads anything"
+    QCheck2.Gen.(
+      map (String.concat "")
+        (list_size (int_range 0 30)
+           (oneof_list
+              [
+                "**";
+                "//";
+                "__";
+                "--";
+                "``";
+                "\"\"";
+                "''";
+                "```";
+                "%";
+                "%%%";
+                "=";
+                "+";
+                "-";
+                ":";
+                "|";
+                "||";
+                "[";
+                "]";
+                " ";
+                "  ";
+                "\t";
+                "\n";
+                "a";
+                ".";
+                "@";
+                "http://";
+                "www.";
+                ".png";
+                "é";
+              ])))
+    (fun text ->
+      ignore (t2t.page text : Page.block list);
+      let upto =
+        List.fold_left
+          (fun at (s : Source.span) ->
+            if s.from = at && s.upto > at then s.upto else -1)
+          0 (t2t.spans text)
+      in
+      upto = String.length text)
+
+(* Syntaxes described in files *)
+
+module Syntaxes = Document.Syntaxes
+
+let described name =
+  match Document.Described.of_string (List.assoc name Syntaxes.examples) with
+  | Ok syntax -> syntax
+  | Error why -> Alcotest.failf "%s: %s" name why
+
+let org = described "org.syntax"
+let dokuwiki = described "dokuwiki.syntax"
+let typst = described "typst.syntax"
+
+let reads (syntax : Document.Syntax.t) name text expected =
+  Alcotest.test_case
+    (syntax.name ^ ": " ^ name)
+    `Quick
+    (fun () ->
+      Alcotest.(check string)
+        name expected
+        (String.concat " " (List.map shape (syntax.page text))))
+
+let described_pages =
+  [
+    reads org "titles" "#+TITLE: T\n* A\n** B\n# hidden\n#+options: x\ntext"
+      "H1(T) H1(A) H2(B) P(text)";
+    reads org "marks" "*b* /i/ _u_ +s+ ~c~ =v= snake_case_name a/b/c"
+      "P(*b* /i/ _u_ ~s~ `c` `v` snake_case_name a/b/c)";
+    reads org "links"
+      "[[http://a.org][an *a*]] [[b.org]] [[p.png]] http://c.org"
+      "P(<an  http://a.org><*a* http://a.org> <b.org b.org> !p.png \
+       <http://c.org http://c.org>)";
+    reads org "lists" "- a\n  - b\n- [X] c\n\n1. d\n2. e\ntext"
+      "L(-P(a) L(-P(b)),?P(c)) L(1P(d),2P(e)) P(text)";
+    reads org "blocks"
+      "#+begin_src c\n\
+       # x\n\
+       #+end_src\n\
+       #+BEGIN_QUOTE\n\
+       q\n\
+       #+END_QUOTE\n\
+       #+BEGIN_COMMENT\n\
+       no\n\
+       #+END_COMMENT\n\
+       -----"
+      "C(# x) Q(P(q)) R";
+    reads typst "a comment on a line" "/* a */\nb\n/* c */ d\ne" "P(b d e)";
+    reads typst "a comment's end after words" "/* a\nb */\nc" "P(c)";
+    reads typst "a quote on a line" "#quote(block: true)[q [x]]\nb"
+      "Q(P(q [x])) P(b)";
+    reads typst "a quote from its opening" "#quote(block: true)[a [x]\nb]\nc"
+      "Q(P(a [x] b)) P(c)";
+    reads dokuwiki "code on a line" "<code bash>x</code>\nb" "C(x) P(b)";
+    reads dokuwiki "code ended after words" "<code>\nx\ny</code>\nb"
+      "C(x\ny) P(b)";
+    reads dokuwiki "a block never closed is words" "<code>\nb" "P(<code> b)";
+    reads org "a table" "| a | [[u][l]] |\n|---+---|\n| c | d |"
+      "T(ll [a|<l u>] c|d)";
+    reads dokuwiki "titles" "====== A ======\n== B ==" "H1(A) H5(B)";
+    reads dokuwiki "marks"
+      "**b** //i// __u__ <del>s</del> ''**c**'' http://a.org//b /* no */"
+      "P(*b* /i/ _u_ ~s~ `**c**` <http://a.org//b http://a.org//b> )";
+    reads dokuwiki "links" "[[a:b|the **b**]] {{p.png?200|A}}"
+      "P(<the  a:b><*b* a:b> !p.png)";
+    reads dokuwiki "lists" "  * a\n    - b\n  * c" "L(-P(a) L(1P(b)),-P(c))";
+    reads dokuwiki "a table" "^ a ^ b ^\n| c | d |" "T(ll [a|b] c|d)";
+    reads dokuwiki "quote and code" "> q\n<code bash>\n**x**\n</code>"
+      "Q(P(q)) C(**x**)";
+    reads typst "a page"
+      "= A\n#set text()\n// no\n*b* _i_ `c` #strike[s] // no\n\n+ one\n+ two"
+      "H1(A) P(*b* /i/ `c` ~s~ ) L(1P(one),2P(two))";
+    reads typst "links"
+      "#link(\"http://a.org\")[a] http://b.org // c\n#image(\"p.png\")"
+      "P(<a http://a.org> <http://b.org http://b.org>  !p.png)";
+  ]
+
+let html =
+  match
+    Document.Described.of_string
+      "name = H\n\
+       extensions = .h\n\
+       heading1 = <h1>$text</h1>\n\
+       heading2 = <h2>$text</h2>"
+  with
+  | Ok syntax -> syntax
+  | Error why -> Alcotest.fail why
+
+let described_tools =
+  let mark syntax = Format.mark ~syntax and make syntax = Format.make ~syntax in
+  [
+    turns "org bold" (mark org Bold) "a $word$ here" "a *$word$* here";
+    turns "and back" (mark org Bold) "a *wo$rd* here" "a wo$rd here";
+    turns "org title" (make org (Heading 2)) "na$me" "** na$me";
+    turns "org numbers" (make org Numbers) "$one\ntwo$" "1. $one\n2. two$";
+    turns "org link" (Format.link ~syntax:org) "see $here$"
+      "see [[$https://$][here]]";
+    turns "dokuwiki title"
+      (make dokuwiki (Heading 1))
+      "na$me" "====== na$me ======";
+    turns "a closing of several signs" (make html (Heading 2)) "<h1>na$me</h1>"
+      "<h2>na$me</h2>";
+    turns "its level changed"
+      (make dokuwiki (Heading 2))
+      "====== na$me ======" "===== na$me =====";
+    turns "dokuwiki bullets" (make dokuwiki Bullets) "on$e" "  * on$e";
+    turns "and none" (make dokuwiki Bullets) "  * on$e" "on$e";
+    turns "to numbers" (make dokuwiki Numbers) "  * on$e" "  - on$e";
+    turns "dokuwiki code" (mark dokuwiki Code) "$x$" "''$x$''";
+    turns "typst strike" (mark typst Struck) "$x$" "#strike[$x$]";
+    turns "and back again" (mark typst Struck) "#strike[$x$]" "$x$";
+    turns "no table in typst" (Format.table ~syntax:typst) "a$" "a$";
+  ]
+
+let described_entered =
+  let enter syntax (t : Format.t) =
+    let text =
+      String.sub t.text 0 t.from ^ "\n"
+      ^ String.sub t.text t.from (String.length t.text - t.from)
+    in
+    Format.entered ~syntax ~before:t
+      { text; from = t.from + 1; upto = t.from + 1 }
+  in
+  [
+    turns "org numbered" (enter org) "1. a$" "1. a\n2. $";
+    turns "org task" (enter org) "- [X] a$" "- [X] a\n- [ ] $";
+    turns "out of a list" (enter dokuwiki) "  * a\n  * $" "  * a\n$";
+    turns "after a title" (enter dokuwiki) "== a$ ==" "== a ==\n$";
+  ]
+
+let described_ticks () =
+  let text = "- [ ] a" in
+  let ticked = org.task_at text 3 in
+  Alcotest.(check (result string unit)) "ticked" (Ok "- [X] a") ticked;
+  Alcotest.(check (result string unit))
+    "and back" (Ok text)
+    (Result.bind ticked (fun t -> org.task_at t 3))
+
+let refused () =
+  let why text =
+    match Document.Described.of_string text with
+    | Ok _ -> "read"
+    | Error why -> why
+  in
+  Alcotest.(check string) "no name" "it has no name" (why "extensions = .a");
+  Alcotest.(check string)
+    "an unknown thing" "line 2: there is no \"blod\" to say"
+    (why "name = A\nblod = *$text*");
+  Alcotest.(check string)
+    "a mark not closed" "line 1: a mark closes, as *$text*"
+    (why "bold = *$text")
+
+(* Whatever is written is read, its spans from its first byte to its last. *)
+let described_covers =
+  QCheck2.Test.make ~count:3000 ~name:"a described syntax reads anything"
+    QCheck2.Gen.(
+      map (String.concat "")
+        (list_size (int_range 0 30)
+           (oneof_list
+              [
+                "*";
+                "**";
+                "/";
+                "_";
+                "~";
+                "''";
+                "#+";
+                "# ";
+                "- ";
+                "  * ";
+                "1. ";
+                "[ ]";
+                "[[";
+                "]]";
+                "][";
+                "{{";
+                "}}";
+                "|";
+                "^";
+                "=";
+                " ";
+                "  ";
+                "\n";
+                "a";
+                ".";
+                "http://";
+                "<code";
+                "</code>";
+                "/*";
+                "*/";
+                "//";
+                ": ";
+                "> ";
+                "#+BEGIN_QUOTE\n";
+                "#+END_QUOTE";
+                "é";
+                ".png";
+                "#strike[";
+                "]";
+              ])))
+    (fun text ->
+      List.for_all
+        (fun (syntax : Document.Syntax.t) ->
+          ignore (syntax.page text : Page.block list);
+          let upto =
+            List.fold_left
+              (fun at (s : Source.span) ->
+                if s.from = at && s.upto > at then s.upto else -1)
+              0 (syntax.spans text)
+          in
+          upto = String.length text)
+        [ org; dokuwiki; typst ])
+
 let () =
   Alcotest.run "document"
     [
       ("marks", marks);
+      ("described tools", described_tools @ described_entered);
+      ( "described",
+        described_pages
+        @ [
+            Alcotest.test_case "a task" `Quick described_ticks;
+            Alcotest.test_case "a wrong file" `Quick refused;
+            QCheck_alcotest.to_alcotest described_covers;
+          ] );
+      ("txt2tags tools", t2t_tools @ t2t_entered);
+      ("plain text", plain_pages);
+      ( "txt2tags",
+        t2t_pages
+        @ [
+            Alcotest.test_case "looks" `Quick t2t_looks;
+            QCheck_alcotest.to_alcotest t2t_covers;
+          ] );
       ("paragraphs", paragraphs);
       ("inserted", inserted);
       ("enter", entered);

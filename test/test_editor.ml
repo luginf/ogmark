@@ -17,6 +17,7 @@ type t = {
   asked : string list ref;  (** What was asked outside, newest first. *)
   exported : pdf list ref;
   fails : bool ref;  (** Whether what is asked outside fails. *)
+  syntax : string option ref;  (** The syntax kept from one run to the next. *)
   writing : unit Eio.Promise.t ref;  (** A PDF is written once it is kept. *)
 }
 
@@ -46,13 +47,22 @@ let save_pdf ~fails ~exported ~writing path ~title ~paper pages =
     exported := { path; title; paper; pages } :: !exported;
     Ok ()
 
-let test ?country name f =
+let test ?country ?syntax name f =
   Alcotest.test_case name `Quick (fun () ->
       Eio_main.run @@ fun _env ->
       let folder = Filename.temp_dir "markdown" "editor" in
       Fun.protect ~finally:(fun () -> remove folder) @@ fun () ->
       let asked = ref [] and exported = ref [] and fails = ref false in
       let writing = ref (Eio.Promise.create_resolved ()) in
+      let syntax = ref syntax in
+      let syntaxes =
+        List.iter
+          (fun (name, text) ->
+            Out_channel.with_open_bin (Filename.concat folder name)
+              (fun channel -> output_string channel text))
+          Document.Syntaxes.examples;
+        fst (Document.Syntaxes.load folder)
+      in
       let ask what = asked := what :: !asked in
       let launch what =
         ask what;
@@ -73,9 +83,13 @@ let test ?country name f =
                  if !fails then Error (`Storage "no window") else Ok ());
              set_type = (fun ~type_ path -> ask (type_ ^ " " ^ path));
              copy = (fun text -> ask ("copy " ^ text));
+             syntaxes;
+             syntax = (fun () -> !syntax);
+             keep_syntax = (fun name -> syntax := Some name);
              save_pdf = save_pdf ~fails ~exported ~writing;
            })
-        (fun screen -> f { screen; folder; asked; exported; fails; writing }))
+        (fun screen ->
+          f { screen; folder; asked; exported; fails; syntax; writing }))
 
 let count part text =
   let long = String.length part in
@@ -675,6 +689,80 @@ let paper ?country name expected =
         (pdf.paper.width, pdf.paper.height);
       Alcotest.(check int) "one page" 1 (List.length pdf.pages))
 
+let opens_t2t =
+  test "a txt2tags file is read and written as one" (fun t ->
+      let path =
+        opened t "notes.t2t" "\n= Title =\n% hidden\nSome **bold** //words//\n"
+      in
+      shows t {|canvas "Title Some bold words"|};
+      hides t "hidden";
+      press t "Edit";
+      shows t "% hidden";
+      shows t {|item "Task list" disabled|};
+      write t "other";
+      press t "Save";
+      holds path "other";
+      asks t "nothing else" [])
+
+let saves_new_t2t =
+  test ~syntax:"txt2tags" "a new document is in the syntax last chosen"
+    (fun t ->
+      write t "words";
+      press t "Save…";
+      let path = file t "new.t2t" in
+      choose t [ path ];
+      holds path "words";
+      asks t "it is txt2tags'" [ "text/x-txt2tags " ^ path ])
+
+let choose_syntax t name = Headless.select t.screen name
+
+let switches =
+  test "the syntax is chosen, the text read anew and left as it is" (fun t ->
+      write t "% note\n\ntext";
+      press t "Read";
+      shows t {|canvas "% note text"|};
+      choose_syntax t "txt2tags";
+      shows t {|canvas "text"|};
+      choose_syntax t "Markdown";
+      shows t {|canvas "% note text"|};
+      choose_syntax t "txt2tags";
+      Alcotest.(check (option string)) "kept" (Some "txt2tags") !(t.syntax))
+
+let keeps_syntax =
+  test "saving keeps the syntax chosen for a file" (fun t ->
+      let path = opened t "notes.md" "old" in
+      press t "Edit";
+      choose_syntax t "txt2tags";
+      write t "\n% hidden\n\ntext";
+      press t "Save";
+      holds path "\n% hidden\n\ntext";
+      press t "Read";
+      shows t {|canvas "text"|})
+
+let opens_described =
+  test "a syntax of a file's is read, written and remembered" (fun t ->
+      let path =
+        opened t "notes.org" "* Title\n# hidden\nSome *bold* words\n"
+      in
+      shows t {|canvas "Title Some bold words"|};
+      press t "Edit";
+      shows t {|item "Task list"|};
+      choose_syntax t "Typst";
+      shows t {|item "Task list" disabled|};
+      shows t {|item "Table" disabled|};
+      choose_syntax t "DokuWiki";
+      Alcotest.(check (option string)) "kept" (Some "DokuWiki") !(t.syntax);
+      holds path "* Title\n# hidden\nSome *bold* words\n")
+
+let starts_described =
+  test ~syntax:"Org" "a new document is in a file's syntax, last chosen"
+    (fun t ->
+      write t "words";
+      press t "Save…";
+      let path = file t "new.org" in
+      choose t [ path ];
+      asks t "it is Org's" [ "text/x-org " ^ path ])
+
 let () =
   Alcotest.run "editor"
     [
@@ -686,6 +774,15 @@ let () =
       ("another program", [ changed_by_another; removed_by_another ]);
       ("writing", [ formats; inserts_images ]);
       ("reading", [ follows; ticks; copies; selects ]);
+      ( "syntaxes",
+        [
+          opens_t2t;
+          saves_new_t2t;
+          switches;
+          keeps_syntax;
+          opens_described;
+          starts_described;
+        ] );
       ( "PDF",
         [
           exports;

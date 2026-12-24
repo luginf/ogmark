@@ -1,5 +1,20 @@
 # Changes
 
+## Unreleased
+
+### Changed
+
+- The program is ogmark, a fork of Markdown.
+
+### Added
+
+- Plain text, which reads a text as it is written.
+- Syntaxes described in text files, with Org, DokuWiki and Typst to begin
+  with, in the folder `ogmark_syntaxes` of the settings.
+- Documents in txt2tags (`.t2t`), with its comments: View, Syntax chooses how
+  a text is read, without converting it. Its settings, includes and filters
+  are not run.
+
 ## 0.2.5 (2026-12-24)
 
 What is typed after a style changes looks as it should.

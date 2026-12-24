@@ -1,5 +1,12 @@
 type t = { text : string; from : int; upto : int }
-type paragraph = Text | Heading of int | Bullets | Numbers | Tasks | Quote
+
+type paragraph = Syntax.paragraph =
+  | Text
+  | Heading of int
+  | Bullets
+  | Numbers
+  | Tasks
+  | Quote
 
 let sub text from upto = String.sub text from (upto - from)
 
@@ -32,15 +39,6 @@ let meant { text; from; upto } =
     in
     (from', back upto)
 
-let delimiter : Source.mark -> string = function
-  | Bold -> "**"
-  | Italic -> "*"
-  | Struck -> "~~"
-  | Code -> "`"
-
-(* A line's mark, as where what follows it starts. *)
-type start = { indent : int; kind : paragraph; content : int }
-
 let line_start text at =
   match String.rindex_from_opt text (at - 1) '\n' with
   | Some i -> i + 1
@@ -52,49 +50,11 @@ let line_end text at =
   | Some i -> i
   | None -> String.length text
 
-let starts_with text at prefix =
-  at + String.length prefix <= String.length text
-  && String.equal (String.sub text at (String.length prefix)) prefix
-
 (* What the line that starts at [at] is. *)
-let start text at =
-  let ends = line_end text at in
-  let rec while_ is i =
-    if i < ends && is text.[i] then while_ is (i + 1) else i
-  in
-  let indent = while_ (fun c -> Char.equal c ' ' || Char.equal c '\t') at in
-  let found kind content =
-    { indent = indent - at; kind; content = Int.min ends content }
-  in
-  let spaced i = i >= ends || Char.equal text.[i] ' ' in
-  let signs = while_ (Char.equal '#') indent in
-  let digits = while_ (function '0' .. '9' -> true | _ -> false) indent in
-  let is_bullet =
-    indent < ends && String.contains "-*+" text.[indent] && spaced (indent + 1)
-  in
-  let is_task =
-    is_bullet
-    && List.exists (starts_with text (indent + 2)) [ "[ ]"; "[x]"; "[X]" ]
-    && spaced (indent + 5)
-  in
-  let is_number =
-    digits > indent && digits < ends
-    && String.contains ".)" text.[digits]
-    && spaced (digits + 1)
-  in
-  if signs > indent && signs - indent <= 6 && spaced signs then
-    found (Heading (signs - indent)) (signs + 1)
-  else if is_task then found Tasks (indent + 6)
-  else if is_bullet then found Bullets (indent + 2)
-  else if is_number then found Numbers (digits + 2)
-  else if indent < ends && Char.equal text.[indent] '>' then
-    found Quote
-      (if indent + 1 < ends && spaced (indent + 1) then indent + 2
-       else indent + 1)
-  else found Text indent
+let start (syntax : Syntax.t) text at = syntax.line text at (line_end text at)
 
-let is_marked mark { text; from; upto } =
-  Option.is_some (Source.marked text mark ~from ~upto)
+let is_marked ~(syntax : Syntax.t) mark { text; from; upto } =
+  Option.is_some (syntax.marked text mark ~from ~upto)
 
 (* The lines of the selection, as where each starts: with the last only as
    far as it is selected. *)
@@ -106,14 +66,15 @@ let selected_lines text ~from ~upto =
   in
   next (line_start text from) []
 
-let wrap d { text; from; upto } =
-  let n = String.length d in
+let wrap syntax (before, after) { text; from; upto } =
+  let n = String.length before and m = String.length after in
   (* Each line on its own, as no mark goes past its paragraph. *)
   let pieces =
     List.filter_map
       (fun at ->
-        let first = Int.max from (start text at).content in
-        let last = Int.min upto (line_end text at) in
+        let line = start syntax text at in
+        let first = Int.max from line.content in
+        let last = Int.min upto line.close in
         let first, last =
           if first < last then meant { text; from = first; upto = last }
           else (first, first)
@@ -124,7 +85,7 @@ let wrap d { text; from; upto } =
   match pieces with
   | [] ->
       {
-        text = replace text from upto (d ^ d);
+        text = replace text from upto (before ^ after);
         from = from + n;
         upto = from + n;
       }
@@ -132,37 +93,42 @@ let wrap d { text; from; upto } =
       let text, last =
         List.fold_left
           (fun (text, _) (first, last) ->
-            (replace text first last (d ^ sub text first last ^ d), last))
+            ( replace text first last (before ^ sub text first last ^ after),
+              last ))
           (text, upto) (List.rev pieces)
       in
       let last = match List.rev pieces with (_, l) :: _ -> l | [] -> last in
       {
         text;
         from = first + n;
-        upto = last + (n * ((2 * List.length pieces) - 1));
+        upto = last + ((n + m) * (List.length pieces - 1)) + n;
       }
 
-let mark mark t =
-  match Source.marked t.text mark ~from:t.from ~upto:t.upto with
-  | Some ({ from; upto; look = _ }, n) ->
-      let inside = sub t.text (from + n) (upto - n) in
-      let moved at = Int.max from (Int.min (upto - (2 * n)) (at - n)) in
+let mark ~(syntax : Syntax.t) mark t =
+  match
+    (syntax.marked t.text mark ~from:t.from ~upto:t.upto, syntax.delimiter mark)
+  with
+  | Some ({ from; upto; look = _ }, n, m), _ ->
+      let inside = sub t.text (from + n) (upto - m) in
+      let moved at = Int.max from (Int.min (upto - n - m) (at - n)) in
       {
         text = replace t.text from upto inside;
         from = moved t.from;
         upto = moved t.upto;
       }
-  | None ->
+  | None, Some ((before, _) as delimiter) ->
       let caret = t.from = t.upto in
       let from, upto = meant t in
-      let wrapped = wrap (delimiter mark) { t with from; upto } in
+      let wrapped = wrap syntax delimiter { t with from; upto } in
       (* A word marked without selecting it leaves its caret where it was. *)
       if caret && from < upto then
-        let at = t.from + String.length (delimiter mark) in
+        let at = t.from + String.length before in
         { wrapped with from = at; upto = at }
       else wrapped
+  | None, None -> t
 
-let paragraph { text; from; _ } = (start text (line_start text from)).kind
+let paragraph ~syntax { text; from; _ } =
+  (start syntax text (line_start text from)).kind
 
 let same_kind a b =
   match (a, b) with
@@ -175,17 +141,12 @@ let same_kind a b =
   | Heading n, Heading m -> n = m
   | (Text | Heading _ | Bullets | Numbers | Tasks | Quote), _ -> false
 
-let prefix kind place =
-  match kind with
-  | Text -> ""
-  | Heading n -> String.make n '#' ^ " "
-  | Bullets -> "- "
-  | Numbers -> Int.to_string (place + 1) ^ ". "
-  | Tasks -> "- [ ] "
-  | Quote -> "> "
+(* A change of the bytes from [first] up to [last]; [after] where it is of a
+   line's closing mark, which a caret at its start stays before. *)
+type edit = { first : int; last : int; by : string; after : bool }
 
-let make kind ({ text; from; upto } as t) =
-  let kind = if same_kind kind (paragraph t) then Text else kind in
+let make ~(syntax : Syntax.t) kind ({ text; from; upto } as t) =
+  let kind = if same_kind kind (paragraph ~syntax t) then Text else kind in
   let starts = selected_lines text ~from ~upto in
   let several = match starts with _ :: _ :: _ -> true | [] | [ _ ] -> false in
   (* Blank lines between the selection's are left so. *)
@@ -196,19 +157,38 @@ let make kind ({ text; from; upto } as t) =
         || not (String.equal (String.trim (sub text at (line_end text at))) ""))
       starts
   in
-  let _, edits =
-    List.fold_left_map
-      (fun place at ->
-        let s = start text at in
-        (place + 1, (at + s.indent, s.content, prefix kind place)))
-      0 lines
+  let edits =
+    List.concat
+      (List.mapi
+         (fun place at ->
+           let s = start syntax text at in
+           let before, closing = syntax.prefix kind place in
+           let ends = line_end text at in
+           (* From one title to another, only the closing mark is replaced:
+              a label may follow it. *)
+           let closed =
+             match (s.kind, kind) with
+             | Heading _, Heading _ when s.close < ends -> s.closed
+             | _ -> ends
+           in
+           [
+             {
+               first = at + s.indent;
+               last = s.content;
+               by = before;
+               after = false;
+             };
+             { first = s.close; last = closed; by = closing; after = true };
+           ])
+         lines)
   in
   (* Where a byte of the text is after the edits: one in a mark replaced is
      past the mark that takes its place. *)
   let moved byte =
     List.fold_left
-      (fun shift (first, last, by) ->
-        if byte >= last then shift + String.length by - (last - first)
+      (fun shift { first; last; by; after } ->
+        if after && byte <= first then shift
+        else if byte >= last then shift + String.length by - (last - first)
         else if byte >= first then shift + (first + String.length by - byte)
         else shift)
       0 edits
@@ -216,53 +196,58 @@ let make kind ({ text; from; upto } as t) =
   in
   let changed =
     List.fold_left
-      (fun text (first, last, by) -> replace text first last by)
+      (fun text { first; last; by; after = _ } -> replace text first last by)
       text (List.rev edits)
   in
   { text = changed; from = moved from; upto = moved upto }
 
-let link { text; from; upto } =
-  let shown = if from = upto then "text" else sub text from upto in
-  let address = "https://" in
-  let made = replace text from upto (Printf.sprintf "[%s](%s)" shown address) in
-  if from = upto then
-    { text = made; from = from + 1; upto = from + 1 + String.length shown }
-  else
-    let at = from + String.length shown + 3 in
-    { text = made; from = at; upto = at + String.length address }
+let link ~(syntax : Syntax.t) ({ text; from; upto } as t) =
+  match syntax.link with
+  | None -> t
+  | Some write ->
+      let shown = if from = upto then "text" else sub text from upto in
+      let address = "https://" in
+      let link, words, target = write ~shown ~address in
+      let made = replace text from upto link in
+      if from = upto then
+        let at = from + words in
+        { text = made; from = at; upto = at + String.length shown }
+      else
+        let at = from + target in
+        { text = made; from = at; upto = at + String.length address }
 
-let image ~file { text; from; upto } =
-  let address =
-    if String.exists is_space file then "<" ^ file ^ ">" else file
-  in
-  let made = Printf.sprintf "![%s](%s)" (sub text from upto) address in
-  let at = from + String.length made in
-  { text = replace text from upto made; from = at; upto = at }
+let image ~(syntax : Syntax.t) ~file ({ text; from; upto } as t) =
+  match syntax.image with
+  | None -> t
+  | Some write ->
+      let made = write ~description:(sub text from upto) ~file in
+      let at = from + String.length made in
+      { text = replace text from upto made; from = at; upto = at }
 
-let table { text; from; upto = _ } =
-  let first = "Heading" in
-  let made =
-    "| " ^ first
-    ^ " | Heading |\n| ------- | ------- |\n| Cell    | Cell    |\n"
-  in
-  let starts = line_start text from and ends = line_end text from in
-  let blank = String.equal (String.trim (sub text starts ends)) "" in
-  let at = if blank then starts else ends in
-  (* A table needs a blank line before it, and one after. *)
-  let before =
-    if not blank then "\n\n"
-    else if starts > 1 && not (Char.equal text.[starts - 2] '\n') then "\n"
-    else ""
-  in
-  let after = if ends < String.length text then "" else "\n" in
-  let into = at + String.length before + 2 in
-  {
-    text = replace text at (if blank then ends else at) (before ^ made ^ after);
-    from = into;
-    upto = into + String.length first;
-  }
+let table ~(syntax : Syntax.t) ({ text; from; upto = _ } as t) =
+  match syntax.table with
+  | None -> t
+  | Some (made, heading) ->
+      let first = "Heading" in
+      let starts = line_start text from and ends = line_end text from in
+      let blank = String.equal (String.trim (sub text starts ends)) "" in
+      let at = if blank then starts else ends in
+      (* A table needs a blank line before it, and one after. *)
+      let before =
+        if not blank then "\n\n"
+        else if starts > 1 && not (Char.equal text.[starts - 2] '\n') then "\n"
+        else ""
+      in
+      let after = if ends < String.length text then "" else "\n" in
+      let into = at + String.length before + heading in
+      {
+        text =
+          replace text at (if blank then ends else at) (before ^ made ^ after);
+        from = into;
+        upto = into + String.length first;
+      }
 
-let entered ~before t =
+let entered ~(syntax : Syntax.t) ~before t =
   let size = String.length before.text in
   let typed_enter =
     before.from = before.upto && t.from = t.upto
@@ -274,32 +259,31 @@ let entered ~before t =
   if not typed_enter then t
   else
     let at = line_start before.text before.from in
-    let s = start before.text at in
+    let s = start syntax before.text at in
+    let ends = line_end before.text at in
     if before.from < s.content then t
+    else if s.close < ends then
+      (* A closing mark follows: the new line goes after it. *)
+      {
+        text = replace before.text ends ends "\n";
+        from = ends + 1;
+        upto = ends + 1;
+      }
     else if
       String.equal (String.trim (sub before.text s.content before.from)) ""
       && before.from = line_end before.text at
     then
       match s.kind with
-      | Bullets | Numbers | Tasks | Quote ->
-          { text = replace t.text at t.from ""; from = at; upto = at }
+      | Bullets | Numbers | Tasks ->
+          let left = syntax.list_end in
+          let into = at + String.length left in
+          { text = replace t.text at t.from left; from = into; upto = into }
+      | Quote -> { text = replace t.text at t.from ""; from = at; upto = at }
       | Text | Heading _ -> t
     else
       let indent = sub before.text at (at + s.indent) in
       let marker = sub before.text (at + s.indent) s.content in
-      let next =
-        match s.kind with
-        | Text | Heading _ -> None
-        | Bullets | Quote -> Some marker
-        | Tasks -> Some (String.sub marker 0 2 ^ "[ ] ")
-        | Numbers ->
-            let digits = String.length marker - 2 in
-            Option.map
-              (fun n ->
-                Int.to_string (n + 1) ^ sub marker digits (String.length marker))
-              (int_of_string_opt (String.sub marker 0 digits))
-      in
-      Option.fold next ~none:t ~some:(fun next ->
+      Option.fold (syntax.next_marker s.kind marker) ~none:t ~some:(fun next ->
           let into = indent ^ next in
           let at = t.from + String.length into in
           { text = replace t.text t.from t.from into; from = at; upto = at })

@@ -1,0 +1,35 @@
+# Typst, as far as a text goes: its functions and settings are not run.
+# See org.syntax for how this is written.
+
+name = Typst
+extensions = .typ
+type = text/x-typst
+
+heading1 = = $text
+heading2 = == $text
+heading3 = === $text
+heading4 = ==== $text
+
+bullet = - $text
+number = + $text
+
+comment = //$text
+comment = #set $text
+comment = #show $text
+comment = #let $text
+comment = #import $text
+comment-block = /* ... */
+inline-comment = /*$text*/
+inline-comment = //$text
+code-block = ``` ... ```
+quote-block = #quote(block: true)[ ... ]
+
+bold = *$text*
+italic = _$text_
+underline = #underline[$text]
+strike = #strike[$text]
+code = `$text`
+
+link = #link("$url")[$text]
+link = #link("$url")
+image = #image("$file")
