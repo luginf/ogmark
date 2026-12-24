@@ -495,8 +495,13 @@ let make outside () =
   let words =
     R.create_memo ~equals:Int.equal (fun () -> Page.words (R.get page))
   in
+  (* The text area takes many seconds over a long document's styles, even out
+     of sight: it is given them only when the document is edited. *)
   let spans =
-    R.create_memo (fun () -> List.map span ((R.get syntax).spans (R.get text)))
+    R.create_memo (fun () ->
+        match R.get mode with
+        | Edit -> List.map span ((R.get syntax).spans (R.get text))
+        | Read -> [])
   in
   let change f =
     R.update set_history (fun history ->
