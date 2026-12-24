@@ -37,4 +37,9 @@ PDF files are written by [PDFHummus](https://github.com/galkahana/PDF-Writer),
 
 ## Licence
 
-MIT, copyright Sente and luginfo10. See [LICENSE](LICENSE).
+MIT.
+
+- Copyright 2026 Sente, for Markdown.
+- Copyright 2026 luginfo10, for what ogmark changes.
+
+ See [LICENSE](LICENSE).

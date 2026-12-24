@@ -178,7 +178,7 @@ let () =
            Its PDF files are written by PDFHummus, \u{a9} 2011\u{2013}2026 Gal \
            Kahana, under the Apache License, version 2.0, with FreeType, \
            libpng, libjpeg and zlib, each under its own licence.";
-        maker = "Sente and luginfo10";
+        maker = "Sente (Markdown)\n    luginfo10 (ogmark)";
         since = 2026;
       }
     (program ~domains:(Eio.Stdenv.domain_mgr env))

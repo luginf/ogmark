@@ -101,6 +101,26 @@ let rec inlines defs style (i : Inline.t) =
 let lines_text lines =
   String.concat "\n" (List.map Cmarkit.Block_line.to_string lines)
 
+(* Where [part] first is in [text], from [at] on. *)
+let rec found text part at =
+  if at + String.length part > String.length text then None
+  else if String.equal (String.sub text at (String.length part)) part then
+    Some at
+  else found text part (at + 1)
+
+(* The text without its comments; one never closed stays, as it would hide all
+   that follows. *)
+let rec uncommented text =
+  match found text "<!--" 0 with
+  | None -> text
+  | Some opening -> (
+      match found text "-->" (opening + 4) with
+      | None -> text
+      | Some closing ->
+          let after = closing + 3 in
+          String.sub text 0 opening
+          ^ uncommented (String.sub text after (String.length text - after)))
+
 let rec blocks defs (b : Block.t) =
   match b with
   | Block.Blocks (all, _) -> List.concat_map (blocks defs) all
@@ -114,7 +134,9 @@ let rec blocks defs (b : Block.t) =
       [ Paragraph (inlines defs plain (Block.Paragraph.inline paragraph)) ]
   | Block.Code_block (code, _) | Block.Ext_math_block (code, _) ->
       [ Code (lines_text (Block.Code_block.code code)) ]
-  | Block.Html_block (lines, _) -> [ Code (lines_text lines) ]
+  | Block.Html_block (lines, _) ->
+      let shown = String.trim (uncommented (lines_text lines)) in
+      if String.equal shown "" then [] else [ Code shown ]
   | Block.Block_quote (quote, _) ->
       [ Quote (blocks defs (Block.Block_quote.block quote)) ]
   | Block.List (list, _) ->

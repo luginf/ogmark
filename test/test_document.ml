@@ -576,6 +576,19 @@ let remembers () =
     [ (2., "ab", 4.); (2., "ba", 4.); (3., "ab", 6.); (2., "éé", 8.) ];
   Alcotest.(check int) "asked" 5 !asked
 
+let comments =
+  let reads name text expected =
+    Alcotest.test_case name `Quick (fun () ->
+        Alcotest.(check string)
+          name expected
+          (String.concat " " (List.map shape (Page.of_string text))))
+  in
+  [
+    reads "a comment is not shown" "<!-- a\nb -->\n\nc <!-- d --> e" "P(c  e)";
+    reads "what is beside it is" "<!-- a --> <hr> <!-- b -->" "C(<hr>)";
+    reads "one never closed is shown" "<!-- a\n\nb" "C(<!-- a\n\nb)";
+  ]
+
 let plain_pages =
   let reads name text expected =
     Alcotest.test_case name `Quick (fun () ->
@@ -920,6 +933,7 @@ let () =
           ] );
       ("txt2tags tools", t2t_tools @ t2t_entered);
       ("measures", [ Alcotest.test_case "asked once" `Quick remembers ]);
+      ("comments", comments);
       ("plain text", plain_pages);
       ( "txt2tags",
         t2t_pages

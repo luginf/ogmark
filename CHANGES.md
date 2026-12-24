@@ -5,6 +5,8 @@
 ### Changed
 
 - A long document is shown much sooner.
+- Markdown's HTML comments are not shown.
+- A new icon.
 - The program is ogmark, a fork of Markdown.
 
 ### Added
