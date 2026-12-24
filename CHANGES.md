@@ -4,10 +4,12 @@
 
 ### Changed
 
+- A long document is shown much sooner.
 - The program is ogmark, a fork of Markdown.
 
 ### Added
 
+- Larger or smaller text and narrow or wide margins for the page read, in View.
 - Plain text, which reads a text as it is written.
 - Syntaxes described in text files, with Org, DokuWiki and Typst to begin
   with, in the folder `ogmark_syntaxes` of the settings.

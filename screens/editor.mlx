@@ -26,6 +26,10 @@ type outside = {
   syntaxes : Syntax.t list;
   syntax : unit -> string option;
   keep_syntax : string -> unit;
+  zoom : unit -> float;
+  keep_zoom : float -> unit;
+  margins : unit -> string;
+  keep_margins : string -> unit;
   save_pdf :
     string ->
     title:string ->
@@ -221,31 +225,63 @@ let export outside ~folder ~title page path =
 
 type selection = { first : int; last : int }
 
+(* The margins of the page read: how wide its column may be, and the least room
+   around it, in ems. *)
+type margins = Narrow | Normal | Wide
+
+let all_margins = [ ("Narrow", Narrow); ("Normal", Normal); ("Wide", Wide) ]
+
+let room_of = function
+  | Narrow -> (Float.infinity, 0.8)
+  | Normal -> (38., 2.)
+  | Wide -> (28., 2.)
+
+let same_margins a b =
+  match (a, b) with
+  | Narrow, Narrow | Normal, Normal | Wide, Wide -> true
+  | (Narrow | Normal | Wide), _ -> false
+
+(* The sizes the page's text is read at, as the system's. *)
+let zooms = [ 0.8; 0.9; 1.; 1.15; 1.3; 1.5; 1.75; 2.; 2.5 ]
+
+let larger zoom =
+  Option.value (List.find_opt (fun z -> z > zoom +. 0.01) zooms) ~default:zoom
+
+let smaller zoom =
+  Option.value
+    (List.find_opt (fun z -> z < zoom -. 0.01) (List.rev zooms))
+    ~default:zoom
+
 (* The page, read: words are selected by dragging over them. *)
 module Reader = struct
-  let make ~page ~folder ~selected ~select ~shown ~on_act () =
+  let make ~page ~folder ~zoom ~margins ~selected ~select ~shown ~on_act () =
     let set_at = ref None in
+    let measure = Layout.remembered measure in
     (* Set again only for another width, page, or picture read since. *)
     let layout (size : D.size) =
       let page = R.get page and folder = R.get folder in
       let read name = size.read (local ~folder name) in
+      let em = size.em *. R.get zoom and margins = R.get margins in
       let pictures = Page.pictures page in
       let found = List.map read pictures in
       match !set_at with
-      | Some (page', width, em, found', layout)
+      | Some (page', width, em', margins', found', layout)
         when page == page'
              && Float.equal width size.width
-             && Float.equal em size.em
+             && Float.equal em' em
+             && same_margins margins' margins
              && List.equal
                   (fun a b -> Option.is_some a = Option.is_some b)
                   found found' ->
           layout
       | Some _ | None ->
           let picture name = size.read (local ~folder name) in
+          let column, margin = room_of margins in
           let layout =
-            Layout.set ~measure ~picture ~width:size.width ~em:size.em page
+            Layout.set ~column ~margin ~measure ~picture ~width:size.width ~em
+              page
           in
-          set_at := Some (page, size.width, size.em, found, layout);
+          set_at := Some (page, size.width, em, margins, found, layout);
           shown := Some layout;
           layout
     in
@@ -686,10 +722,27 @@ let make outside () =
                         history))
     />
   in
+  let zoom, set_zoom = R.create_signal (outside.zoom ()) in
+  let resize next =
+    R.set set_zoom next;
+    outside.keep_zoom next
+  in
+  let margins, set_margins =
+    R.create_signal
+      (Option.value
+         (List.assoc_opt (outside.margins ()) all_margins)
+         ~default:Normal)
+  in
+  let choose_margins chosen =
+    R.set set_margins chosen;
+    Option.iter
+      (fun (name, _) -> outside.keep_margins name)
+      (List.find_opt (fun (_, m) -> same_margins m chosen) all_margins)
+  in
   let reader =
     <Scroll border=false>
-      (Reader.make ~page ~folder ~selected ~select:(R.set set_selected) ~shown
-         ~on_act:act ())
+      (Reader.make ~page ~folder ~zoom ~margins ~selected
+         ~select:(R.set set_selected) ~shown ~on_act:act ())
     </Scroll>
   in
   let is_editing () = match R.get mode with Edit -> true | Read -> false in
@@ -880,6 +933,28 @@ let make outside () =
         shortcut=(Command (Char 'e')) checked=(is_editing ()) on_click=turn>
         "Edit"
       </Menu.Item>
+      <Menu.Separator />
+      <Menu.Item
+        shortcut=(Command (Char '+'))
+        enabled=(not (is_editing ()))
+        on_click=(fun () -> resize (larger (R.untrack (fun () -> R.get zoom))))>
+        "Larger text"
+      </Menu.Item>
+      <Menu.Item
+        shortcut=(Command (Char '-'))
+        enabled=(not (is_editing ()))
+        on_click=(fun () -> resize (smaller (R.untrack (fun () -> R.get zoom))))>
+        "Smaller text"
+      </Menu.Item>
+      <Menu.Item enabled=(not (is_editing ())) on_click=(fun () -> resize 1.)>
+        "Normal text size"
+      </Menu.Item>
+      <Menu.Choice
+        title="Margins"
+        choices=all_margins
+        chosen=(fun m -> same_margins m (R.get margins))
+        on_choose=choose_margins
+      />
       <Menu.Separator />
       <Menu.Choice
         title="Syntax"

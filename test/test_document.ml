@@ -562,6 +562,20 @@ let says name text expected =
         name expected
         (String.concat " " (List.map shape (t2t.page text))))
 
+let remembers () =
+  let asked = ref 0 in
+  let measure =
+    Document.Layout.remembered (fun ~bold:_ ~face:_ ~size text ->
+        incr asked;
+        size *. Float.of_int (String.length text))
+  in
+  let width ~size text = measure ~bold:false ~face:Regular ~size text in
+  List.iter
+    (fun (size, text, expected) ->
+      Alcotest.(check (float 0.)) text expected (width ~size text))
+    [ (2., "ab", 4.); (2., "ba", 4.); (3., "ab", 6.); (2., "éé", 8.) ];
+  Alcotest.(check int) "asked" 5 !asked
+
 let plain_pages =
   let reads name text expected =
     Alcotest.test_case name `Quick (fun () ->
@@ -905,6 +919,7 @@ let () =
             QCheck_alcotest.to_alcotest described_covers;
           ] );
       ("txt2tags tools", t2t_tools @ t2t_entered);
+      ("measures", [ Alcotest.test_case "asked once" `Quick remembers ]);
       ("plain text", plain_pages);
       ( "txt2tags",
         t2t_pages

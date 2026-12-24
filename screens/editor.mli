@@ -23,6 +23,12 @@ type outside = {
   syntax : unit -> string option;
       (** The name of the syntax the person last chose, if they did. *)
   keep_syntax : string -> unit;  (** Keeps the one they choose. *)
+  zoom : unit -> float;
+      (** How large the person has the page's text, 1 as the system's. *)
+  keep_zoom : float -> unit;
+  margins : unit -> string;
+      (** The margins the person last chose for the page, by their name. *)
+  keep_margins : string -> unit;
   save_pdf :
     string ->
     title:string ->

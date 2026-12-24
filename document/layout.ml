@@ -130,7 +130,38 @@ let same_style (a : Page.style) (b : Page.style) =
   && a.struck = b.struck && a.underline = b.underline
   && Option.equal String.equal a.link b.link
 
-let set ?(tall = Float.infinity) ~(measure : measure) ~picture ~width ~em page =
+(* A page measures thousands of words, and each measure may ask the system. A
+   text is as wide as its characters, as Haiku draws them, without kerning: so
+   only each character is asked. *)
+let remembered (measure : measure) : measure =
+  let texts = Hashtbl.create 4096 and characters = Hashtbl.create 512 in
+  let kept table asked find =
+    match Hashtbl.find_opt table asked with
+    | Some width -> width
+    | None ->
+        let width = find () in
+        Hashtbl.add table asked width;
+        width
+  in
+  fun ~bold ~face ~size text ->
+    kept texts (bold, face, size, text) (fun () ->
+        let rec sum at total =
+          if at >= String.length text then total
+          else
+            let long =
+              Uchar.utf_decode_length (String.get_utf_8_uchar text at)
+            in
+            let one = String.sub text at long in
+            let width =
+              kept characters (bold, face, size, one) (fun () ->
+                  measure ~bold ~face ~size one)
+            in
+            sum (at + long) (total +. width)
+        in
+        sum 0 0.)
+
+let set ?(tall = Float.infinity) ?(column = column) ?(margin = margin)
+    ~(measure : measure) ~picture ~width ~em page =
   let words = ref [] and under = ref [] and kept = ref [] in
   let headings = ref [] in
   let show shape = under := shape :: !under in

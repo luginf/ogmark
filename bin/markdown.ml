@@ -125,6 +125,14 @@ let program ~domains () =
     ours;
   let kept, keep = Setting.text "syntax" ~default:Syntaxes.default.name in
   mark_all ours;
+  let zoom, keep_zoom = Setting.number "zoom" ~default:1. in
+  let margins, keep_margins = Setting.text "margins" ~default:"Normal" in
+  let kept_or_warn what = function
+    | Ok () -> ()
+    | Error e ->
+        L.warn (fun m ->
+            m "%s was not kept: %s" what (Setting.error_to_string e))
+  in
   Editor.make
     {
       home = system_folder Home;
@@ -138,13 +146,12 @@ let program ~domains () =
       copy = Clipboard.copy;
       syntaxes;
       syntax = (fun () -> Some (R.untrack (fun () -> R.get kept)));
-      keep_syntax =
-        (fun name ->
-          match keep name with
-          | Ok () -> ()
-          | Error e ->
-              L.warn (fun m ->
-                  m "the syntax was not kept: %s" (Setting.error_to_string e)));
+      keep_syntax = (fun name -> kept_or_warn "the syntax" (keep name));
+      zoom = (fun () -> R.untrack (fun () -> R.get zoom));
+      keep_zoom = (fun z -> kept_or_warn "the text's size" (keep_zoom z));
+      margins = (fun () -> R.untrack (fun () -> R.get margins));
+      keep_margins =
+        (fun name -> kept_or_warn "the margins" (keep_margins name));
       save_pdf =
         (fun path ~title ~paper pages ->
           Eio.Domain_manager.run domains (fun () ->
@@ -167,11 +174,11 @@ let () =
         version = Version.number;
         description =
           "Reads and edits Markdown, txt2tags and other plain text documents.\n\
-           A fork of Sente's Markdown.\n\n\
+           A fork by luginfo10 of Sente's Markdown.\n\n\
            Its PDF files are written by PDFHummus, \u{a9} 2011\u{2013}2026 Gal \
            Kahana, under the Apache License, version 2.0, with FreeType, \
            libpng, libjpeg and zlib, each under its own licence.";
-        maker = "Sente";
+        maker = "Sente and luginfo10";
         since = 2026;
       }
     (program ~domains:(Eio.Stdenv.domain_mgr env))

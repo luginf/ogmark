@@ -86,6 +86,10 @@ let test ?country ?syntax name f =
              syntaxes;
              syntax = (fun () -> !syntax);
              keep_syntax = (fun name -> syntax := Some name);
+             zoom = (fun () -> 1.);
+             keep_zoom = (fun z -> ask (Printf.sprintf "zoom %g" z));
+             margins = (fun () -> "Normal");
+             keep_margins = (fun name -> ask ("margins " ^ name));
              save_pdf = save_pdf ~fails ~exported ~writing;
            })
         (fun screen ->
@@ -763,6 +767,19 @@ let starts_described =
       choose t [ path ];
       asks t "it is Org's" [ "text/x-org " ^ path ])
 
+let resizes =
+  test "the page's text and margins are changed, and kept" (fun t ->
+      write t "words";
+      shows t {|item "Larger text" disabled|};
+      press t "Read";
+      press t "Larger text";
+      press t "Larger text";
+      press t "Smaller text";
+      press t "Normal text size";
+      Headless.select t.screen "Wide";
+      asks t "each is kept"
+        [ "zoom 1.15"; "zoom 1.3"; "zoom 1.15"; "zoom 1"; "margins Wide" ])
+
 let () =
   Alcotest.run "editor"
     [
@@ -773,7 +790,7 @@ let () =
       ("closing", [ closes; closes_new ]);
       ("another program", [ changed_by_another; removed_by_another ]);
       ("writing", [ formats; inserts_images ]);
-      ("reading", [ follows; ticks; copies; selects ]);
+      ("reading", [ follows; ticks; copies; selects; resizes ]);
       ( "syntaxes",
         [
           opens_t2t;

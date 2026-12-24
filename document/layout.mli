@@ -13,15 +13,23 @@ type target = { word : int option; act : act option }
 type measure =
   bold:bool -> face:Guitype.Drawing.face -> size:float -> string -> float
 
+val remembered : measure -> measure
+(** [remembered measure] is [measure] of a font without kerning, asked only once
+    of each character in a font and size: a text is the sum of its characters.
+*)
+
 val set :
   ?tall:float ->
+  ?column:float ->
+  ?margin:float ->
   measure:measure ->
   picture:(string -> Guitype.Drawing.picture option) ->
   width:float ->
   em:float ->
   Page.block list ->
   t
-(** The page in a column no wider than is read well, in the middle of [width].
+(** The page in a column no wider than [column] ems, as is read well unless
+    given, in the middle of [width], with at least [margin] ems around it.
     [picture] is what is read of a picture by the name the text gives it: one
     not read, or never, shows its description. None is higher than [tall]. *)
 

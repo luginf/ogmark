@@ -4,7 +4,7 @@ SUMMARY="A reader and editor of Markdown, txt2tags and other documents"
 DESCRIPTION="ogmark lets you read and edit plain text documents without any \
 clutter: Markdown, txt2tags, and the syntaxes you describe in a text file. It \
 exports them to PDF."
-LICENSE="MIT" COPYRIGHT="2026 Sente"
+LICENSE="MIT" COPYRIGHT="2026 Sente, luginfo10"
 HOMEPAGE="https://github.com/luginf/ogmark"
 . "$(dirname "$0")/../lib.sh"
 

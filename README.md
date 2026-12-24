@@ -2,7 +2,7 @@
 
 **A reader and editor of plain text documents for [Haiku](https://www.haiku-os.org).**
 
-ogmark is a fork of Sente's [Markdown](https://github.com/sente-os/markdown).
+ogmark is a fork by luginfo10 of Sente's [Markdown](https://github.com/sente-os/markdown).
 It reads and edits Markdown, txt2tags, and the syntaxes you describe in a text
 file, and exports them to PDF.
 
@@ -37,4 +37,4 @@ PDF files are written by [PDFHummus](https://github.com/galkahana/PDF-Writer),
 
 ## Licence
 
-MIT, copyright Sente. See [LICENSE](LICENSE).
+MIT, copyright Sente and luginfo10. See [LICENSE](LICENSE).
