@@ -1,8 +1,13 @@
 # Changes
 
-## 0.2.5 (2026-12-23)
+## 0.2.5 (2026-12-24)
 
 What is typed after a style changes looks as it should.
+
+### Changed
+
+- Its description in Bento and HaikuDepot is the one on its page at
+  getsente.io.
 
 ### Fixed
 
