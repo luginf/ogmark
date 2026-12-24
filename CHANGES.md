@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.3.0 (2026-12-24)
+
+The first release of ogmark.
+
 ### Changed
 
 - A long document is shown much sooner.

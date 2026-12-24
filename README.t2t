@@ -30,7 +30,8 @@ them, remove them or add yours; windows opened afterwards read them.
 
 == Install ==
 
-No package is published yet.
+Download the package of the [latest release https://github.com/luginf/ogmark/releases] (x86_64) and open it:
+HaikuDepot installs it.
 
 == Contributing ==
 
