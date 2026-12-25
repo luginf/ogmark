@@ -1,6 +1,19 @@
 # Changes
 
-## Unreleased
+## 0.3.1 (2026-12-25)
+
+### Added
+
+- AsciiDoc, MediaWiki, Gemtext and reStructuredText among the syntaxes that
+  come with ogmark. A folder of syntaxes made before does not get them by
+  itself: copy them from `syntaxes` in the source.
+- In a syntax of one's own: titles underlined, code that is indented, and a
+  link or a picture with no closing mark.
+
+### Fixed
+
+- A comment written `<!-- -->` in a syntax of one's own is no longer taken for
+  a tag.
 
 ## 0.3.0 (2026-12-24)
 
