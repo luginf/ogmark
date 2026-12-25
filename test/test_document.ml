@@ -719,6 +719,10 @@ let described name =
 let org = described "org.syntax"
 let dokuwiki = described "dokuwiki.syntax"
 let typst = described "typst.syntax"
+let asciidoc = described "asciidoc.syntax"
+let mediawiki = described "mediawiki.syntax"
+let gemtext = described "gemtext.syntax"
+let rst = described "rst.syntax"
 
 let reads (syntax : Document.Syntax.t) name text expected =
   Alcotest.test_case
@@ -781,6 +785,62 @@ let described_pages =
     reads typst "links"
       "#link(\"http://a.org\")[a] http://b.org // c\n#image(\"p.png\")"
       "P(<a http://a.org> <http://b.org http://b.org>  !p.png)";
+    reads asciidoc "a page"
+      ":toc:\n= A\n== B\n// no\n*b* _i_ `c`\n\n* one\n* two\n\n. three"
+      "H1(A) H2(B) P(*b* /i/ `c`) L(-P(one),-P(two)) L(1P(three))";
+    reads asciidoc "blocks"
+      "----\n*x*\n----\n////\nno\n////\n____\nq\n____\n'''" "C(*x*) Q(P(q)) R";
+    reads asciidoc "links"
+      "http://a.org[the a], link:b.adoc[b] and https://c.org or [x]"
+      "P(<the a http://a.org>, <b b.adoc> and <https://c.org https://c.org> or \
+       [x])";
+    reads mediawiki "a page"
+      "== A ==\n\
+       ===B===\n\
+       '''b''' ''i'' <code>c</code> l'été\n\
+       *one\n\
+       * two\n\
+       # three\n\
+       ----"
+      "H2(A) H3(B) P(*b* /i/ `c` l'été) L(-P(one),-P(two)) L(1P(three)) R";
+    reads mediawiki "a comment on a line" "<!-- a -->\nb <!-- c -->\nd"
+      "P(b  d)";
+    reads mediawiki "links"
+      "[[A page|the page]] [http://a.org a] [[File:p.png]]"
+      "P(<the page A page> <a http://a.org> !p.png)";
+    reads asciidoc "empty brackets"
+      "image::a.png[]\nhttp://a.org[] link:b.adoc[]"
+      "P(!a.png <http://a.org http://a.org> <b.adoc b.adoc>)";
+    reads asciidoc "a table as written" "|===\n|a |b\n\n|c |d\n|==="
+      "C(|a |b\n\n|c |d)";
+    reads mediawiki "bold italic" "'''''x''''' y" "P(/*x*/ y)";
+    reads mediawiki "a table as written" "{| class=w\n|a||b\n|}" "C(|a||b)";
+    reads gemtext "lines apart"
+      "# A\none\ntwo\n=> gemini://a.org the a\n=> b.gmi\nx => y\n* i\n> q"
+      "H1(A) P(one) P(two) P(<the a gemini://a.org>) P(<b.gmi b.gmi>) P(x => \
+       y) L(-P(i)) Q(P(q))";
+    reads rst "levels as they are met" "A\n--\n\nB\n==\n\nC\n--\ntext"
+      "H1(A) H2(B) H1(C) P(text)";
+    reads rst "overlined" "=====\n  A\n=====\n\nB\n==\n\n====\nC\n====\n"
+      "H1(A) H2(B) H1(C)";
+    reads rst "an accented title" "Présentation\n============"
+      "H1(Présentation)";
+    reads rst "too short an underline" "abcdef\n==" "P(abcdef ==)";
+    reads rst "a numbered title" "1. A\n====" "H1(1. A)";
+    reads rst "a title after a list" "- a\n\nB\n---" "L(-P(a)) H1(B)";
+    reads rst "a transition" "a\n\n----\n\nb" "P(a) R P(b)";
+    reads rst "a comment and a picture"
+      ".. no\n.. image:: p.png\n\n.. _name: http://a.org\nb" "P(!p.png) P(b)";
+    reads rst "an admonition" ".. note:: Read *this*" "Q(P(Read /this/))";
+    reads rst "links"
+      "`a` and `b <http://b.org>`_, `c <d.rst>`__ then `e <f.rst>`_"
+      "P(`a` and <b http://b.org>, <c d.rst> then <e f.rst>)";
+    reads rst "code after two colons" "As::\n\n  *x*\n\n    y\n\nb"
+      "P(As:) C(*x*\n\n  y) P(b)";
+    reads rst "two colons alone" "a\n\n::\n\n  x" "P(a) C(x)";
+    reads rst "a code directive"
+      ".. code-block:: python\n   :linenos:\n\n   x = 1\nb" "C(x = 1) P(b)";
+    reads rst "two colons with no code" "a::\nb" "P(a:: b)";
   ]
 
 let html =
@@ -817,6 +877,24 @@ let described_tools =
     turns "dokuwiki code" (mark dokuwiki Code) "$x$" "''$x$''";
     turns "typst strike" (mark typst Struck) "$x$" "#strike[$x$]";
     turns "and back again" (mark typst Struck) "#strike[$x$]" "$x$";
+    turns "asciidoc bold" (mark asciidoc Bold) "$x$" "*$x$*";
+    turns "asciidoc title" (make asciidoc (Heading 2)) "na$me" "== na$me";
+    turns "asciidoc link"
+      (Format.link ~syntax:asciidoc)
+      "see $here$" "see link:$https://$[here]";
+    turns "no table in asciidoc" (Format.table ~syntax:asciidoc) "a$" "a$";
+    turns "mediawiki bold" (mark mediawiki Bold) "$x$" "'''$x$'''";
+    turns "mediawiki title" (make mediawiki (Heading 2)) "na$me" "== na$me ==";
+    turns "mediawiki link"
+      (Format.link ~syntax:mediawiki)
+      "see $here$" "see [$https://$ here]";
+    turns "gemtext title" (make gemtext (Heading 1)) "na$me" "# na$me";
+    turns "gemtext link"
+      (Format.link ~syntax:gemtext)
+      "$here$" "=> $https://$ here";
+    turns "rst bold" (mark rst Bold) "$x$" "**$x$**";
+    turns "rst link" (Format.link ~syntax:rst) "$here$" "`here <$https://$>`__";
+    turns "no title in rst" (make rst (Heading 1)) "na$me" "na$me";
     turns "no table in typst" (Format.table ~syntax:typst) "a$" "a$";
   ]
 
@@ -905,6 +983,13 @@ let described_covers =
                 ".png";
                 "#strike[";
                 "]";
+                "-";
+                "::";
+                ".. ";
+                ".. code::";
+                "`";
+                " <";
+                ">`_";
               ])))
     (fun text ->
       List.for_all
@@ -917,7 +1002,7 @@ let described_covers =
               0 (syntax.spans text)
           in
           upto = String.length text)
-        [ org; dokuwiki; typst ])
+        [ org; dokuwiki; typst; asciidoc; mediawiki; gemtext; rst ])
 
 let () =
   Alcotest.run "document"

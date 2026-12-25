@@ -10,6 +10,13 @@
 # Runs:   bold, italic, underline, strike, code, inline-comment, link, image
 # Blocks: comment-block, code-block, quote-block, as "opening ... closing"
 # Others: rule, table (what parts its cells), table-head (what heads one)
+#         A link or an image with nothing after its last slot takes the rest
+#         of its line, and is read only where it starts one.
+# And "paragraphs = lines" makes each line of words a paragraph.
+#         underlines = = - ~  : a line underlined, and perhaps overlined, with
+#         one of these signs is a title; the first sign met is of level 1.
+#         indented-code = $text::  or  .. code::$text : the lines indented
+#         after such a line are code.
 #
 # What is not said is not offered in the toolbar.
 

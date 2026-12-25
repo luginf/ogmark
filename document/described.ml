@@ -21,6 +21,10 @@ type description = {
   rules : string list;
   cell : string option;
   head_cell : string option;
+  apart : bool;  (** Each line of words is a paragraph. *)
+  underlines : char list;  (** The signs a title is underlined with. *)
+  indented : template list;
+      (** What opens code that goes on as long as lines are indented. *)
 }
 
 (* --- Reading a description --- *)
@@ -62,16 +66,15 @@ let slotted value ~needs =
     | _ :: rest -> apart rest
     | [] -> true
   in
-  match (found, List.rev found) with
-  | Lit _ :: _, Lit _ :: _
+  match found with
+  | Lit _ :: _
     when apart found
          && List.exists
               (function Slot s -> String.equal s needs | Lit _ -> false)
               found ->
       Ok found
   | _ ->
-      Error
-        (Printf.sprintf "it should have $%s, between a mark on each side" needs)
+      Error (Printf.sprintf "it should have $%s, with a mark before it" needs)
 
 let pair value =
   let size = String.length value in
@@ -132,6 +135,24 @@ let extensions value =
   then Ok (List.map String.lowercase_ascii all)
   else Error "extensions start with a dot, as .org"
 
+(* The signs of [value], as [= -]. *)
+let signs value =
+  let all =
+    List.filter
+      (fun s -> not (String.equal s ""))
+      (String.split_on_char ' ' value)
+  in
+  if List.for_all (fun s -> String.length s = 1) all then
+    Ok (List.map (fun s -> s.[0]) all)
+  else Error "it should be signs apart, as = -"
+
+(* How a line that opens indented code starts, or ends. *)
+let opener value =
+  match parts value with
+  | [ Slot "text"; Lit after ] -> Ok { before = ""; after }
+  | [ Lit before; Slot "text" ] -> Ok { before; after = "" }
+  | _ -> Error "it should be a mark, before or after $text"
+
 (* The description with what [key = value] says added. *)
 let said d key value =
   if String.equal value "" then Error "it says nothing after ="
@@ -170,6 +191,15 @@ let said d key value =
         | "rule" -> Ok { d with rules = d.rules @ [ value ] }
         | "table" -> Ok { d with cell = Some value }
         | "table-head" -> Ok { d with head_cell = Some value }
+        | "paragraphs" ->
+            if String.equal value "lines" then Ok { d with apart = true }
+            else Error "paragraphs may only be said to be lines"
+        | "underlines" ->
+            let* underlines = signs value in
+            Ok { d with underlines }
+        | "indented-code" ->
+            let* template = opener value in
+            Ok { d with indented = d.indented @ [ template ] }
         | _ -> Error (Printf.sprintf "there is no %S to say" key))
 
 let nothing =
@@ -186,6 +216,9 @@ let nothing =
     rules = [];
     cell = None;
     head_cell = None;
+    apart = false;
+    underlines = [];
+    indented = [];
   }
 
 (* A value in double quotes keeps the blanks it starts and ends with. *)
@@ -330,6 +363,12 @@ let is_table d text from upto =
   let at = Scan.past text Scan.is_blank from upto in
   List.exists (starts text at upto) (separators d)
 
+(* Whether [mark] starts as a tag does, as [<code]. *)
+let is_tag mark =
+  String.length mark > 1
+  && Char.equal mark.[0] '<'
+  && match mark.[1] with 'a' .. 'z' | 'A' .. 'Z' -> true | _ -> false
+
 (* The block a line opens: its kind, its marks, and where what follows its
    opening starts. An opening as [<code] goes on to its [>]. *)
 let opening d text from upto =
@@ -340,10 +379,7 @@ let opening d text from upto =
       else
         let past = at + String.length before in
         let past =
-          if
-            String.starts_with ~prefix:"<" before
-            && not (String.ends_with ~suffix:">" before)
-          then
+          if is_tag before && not (String.ends_with ~suffix:">" before) then
             match String.index_from_opt text past '>' with
             | Some i when i < upto -> i + 1
             | Some _ | None -> past
@@ -383,8 +419,17 @@ let closing text from at upto { before; after } =
         Scan.has text j upto after
         && (not (Scan.is_space text.[j - 1]))
         && not (tight && j + m < upto && word_char text.[j + m])
-      then Some j
+      then Some (if m > 1 && String.equal before after then last j else j)
       else find (j + 1)
+    (* Of a run of one sign, as the five of bold in italic, the outer mark
+       closes at the end. *)
+    and last j =
+      if
+        String.for_all (Char.equal after.[0]) after
+        && j + m < upto
+        && text.[j + m] = after.[0]
+      then last (j + 1)
+      else j
     in
     find (at + n + 1)
 
@@ -411,13 +456,54 @@ let matched text at upto parts =
               && (Scan.has inside i (String.length inside) closing
                  || holds (i + 1))
             in
-            if (not (String.equal closing part)) && holds 0 then None
+            if
+              (not (String.equal closing ""))
+              && (not (String.equal closing part))
+              && holds 0
+            then None
             else
               next stop ((name, { Scan.from = at; upto = stop }) :: slots) rest
         | Some _ | None -> None)
-    | Slot _ :: _ -> None
+    | [ Slot name ] ->
+        let stop = Scan.trimmed text at upto in
+        if stop > at then
+          Some (upto, (name, { Scan.from = at; upto = stop }) :: slots)
+        else None
+    | Slot _ :: Slot _ :: _ -> None
   in
-  next at [] parts
+  (* A text that opens the template holds no other opening, as the one of
+     [`$text <$url>`_] after a [`word`]. *)
+  let opens_again (_, slots) =
+    match (parts, List.assoc_opt "text" slots) with
+    | Lit opening :: Slot "text" :: _, Some (words : Scan.line) ->
+        String.length opening = 1
+        && String.contains
+             (String.sub text words.from (words.upto - words.from))
+             opening.[0]
+    | _ -> false
+  in
+  Option.bind (next at [] parts) (fun found ->
+      if opens_again found then None else Some found)
+
+(* The scheme that the mark before an address ends with, as [http://] of
+   [http://$url[$text]]: it is of the address too. *)
+let scheme = function
+  | Lit before :: Slot "url" :: _ when String.ends_with ~suffix:"://" before ->
+      let size = String.length before in
+      let rec start i =
+        if i > 0 then
+          match before.[i - 1] with
+          | 'a' .. 'z' | 'A' .. 'Z' -> start (i - 1)
+          | _ -> i
+        else i
+      in
+      let at = start (size - 3) in
+      String.sub before at (size - at)
+  | _ -> ""
+
+(* A template with no mark at its end is read only as a line of its own. *)
+let ends_open parts =
+  match List.rev parts with Slot _ :: _ -> true | Lit _ :: _ | [] -> false
 
 let target name =
   let lower = String.lowercase_ascii name in
@@ -476,10 +562,15 @@ let protected d (r : Scan.reading) { Scan.from; upto } =
           find (at + String.length before))
       d.inline_comments
   in
+  let first = Scan.past text Scan.is_blank from upto in
+  (* A template with an open end is tried only where the line starts. *)
+  let matched at parts =
+    if ends_open parts && at <> first then None else matched text at upto parts
+  in
   let image at =
     List.find_map
       (fun parts ->
-        match matched text at upto parts with
+        match matched at parts with
         | Some (ends, slots) -> (
             match slot "file" slots with
             | Some file ->
@@ -498,16 +589,28 @@ let protected d (r : Scan.reading) { Scan.from; upto } =
   let link at =
     List.find_map
       (fun parts ->
-        match matched text at upto parts with
+        match matched at parts with
         | Some (ends, slots) ->
-            Option.map
-              (fun (url : Scan.line) ->
-                let address =
-                  target (String.trim (Scan.sub r url.from url.upto))
-                in
-                let words = slot "text" slots in
-                (ends, Link { address; words; at = url }))
-              (slot "url" slots)
+            Option.bind (slot "url" slots) (fun (url : Scan.line) ->
+                let written = String.trim (Scan.sub r url.from url.upto) in
+                let before = scheme parts in
+                if
+                  String.contains written '<'
+                  || String.contains written '>'
+                  || (not (String.equal before ""))
+                     && String.exists Scan.is_blank written
+                then None
+                else
+                  let address =
+                    if String.equal before "" then target written
+                    else before ^ written
+                  in
+                  let words = slot "text" slots in
+                  (* Shown alone, an address has its scheme. *)
+                  let shown =
+                    { url with Scan.from = url.from - String.length before }
+                  in
+                  Some (ends, Link { address; words; at = shown }))
         | None -> None)
       links
   in
@@ -749,6 +852,7 @@ type item =
   | Line of Scan.line
   | Fenced of Scan.line list  (** As code. *)
   | Quoted of item list
+  | Titled of int * Scan.line  (** Its level, and its words. *)
 
 (* How deep in quotes and lists the reading may go. *)
 let deepest = 32
@@ -778,6 +882,59 @@ let ending text from upto ~before closer =
     && count closer.[0] <= count before.[String.length before - 1]
   then None
   else Some at
+
+(* The sign that the line from [from] up to [upto] is all of, if it is one
+   that titles are underlined with, and how many there are. *)
+let adornment d text from upto =
+  let ends = Scan.trimmed text from upto in
+  if ends - from < 2 || not (List.mem text.[from] d.underlines) then None
+  else if Scan.past text (Char.equal text.[from]) from ends < ends then None
+  else Some (text.[from], ends - from)
+
+(* How many characters, not bytes, are from [from] up to [upto]. *)
+let width_of text from upto =
+  let rec next i n =
+    if i >= upto then n
+    else next (i + 1) (if Char.code text.[i] land 0xC0 = 0x80 then n else n + 1)
+  in
+  next from 0
+
+(* Whether the line is a picture's, which a comment's mark may start too. *)
+let pictured d text from upto =
+  let at = Scan.past text Scan.is_blank from upto in
+  List.exists
+    (fun parts ->
+      match matched text at upto parts with
+      | Some (_, slots) -> (
+          match List.assoc_opt "file" slots with
+          | Some (file : Scan.line) ->
+              Scan.is_image
+                (file_of (String.sub text file.from (file.upto - file.from)))
+          | None -> false)
+      | None -> false)
+    d.images
+
+(* How [line] opens indented code, if it does: what of it is still said. *)
+let indented_opening d text { Scan.from; upto } =
+  let at = Scan.past text Scan.is_blank from upto in
+  let ends = Scan.trimmed text at upto in
+  let comment =
+    match line_of d text from upto with
+    | Some { kind = Comment; _ } -> true
+    | Some _ | None -> false
+  in
+  List.find_map
+    (fun { before; after } ->
+      if not (String.equal before "") then
+        if starts text at upto before then Some None else None
+      else
+        let mark = ends - String.length after in
+        if comment || mark < at || not (starts text mark ends after) then None
+        else if mark = at then Some None
+        else if Scan.is_blank text.[mark - 1] then
+          Some (Some { Scan.from; upto = mark })
+        else Some (Some { Scan.from; upto = ends - 1 }))
+    d.indented
 
 (* The lines as items, comments' blocks left out. A block with no closing is
    not one: its opening is words. *)
@@ -823,23 +980,142 @@ let gathered d (r : Scan.reading) lines =
     in
     until 0 [] rest
   in
+  (* The styles of the titles met, the first being of level 1. *)
+  let styles = ref [] in
+  let level style =
+    let rec place i = function
+      | [] ->
+          styles := !styles @ [ style ];
+          i
+      | (sign, over) :: rest ->
+          let found, overlined = style in
+          if Char.equal sign found && Bool.equal over overlined then i
+          else place (i + 1) rest
+    in
+    Int.min 6 (place 1 !styles)
+  in
+  let worded { Scan.from; upto } =
+    from < upto
+    && (not (Scan.is_blank_line r { from; upto }))
+    && Option.is_none (adornment d text from upto)
+  in
+  (* A title that [line] starts, and the lines that are left. *)
+  let titled ({ Scan.from; upto } as line) rest =
+    let long_enough (title : Scan.line) size =
+      size >= 4
+      || size
+         >= width_of text title.from (Scan.trimmed text title.from title.upto)
+    in
+    match (adornment d text from upto, rest) with
+    | Some (sign, size), title :: (under : Scan.line) :: rest
+      when worded title && long_enough title size -> (
+        match adornment d text under.from under.upto with
+        | Some (other, _) when Char.equal sign other ->
+            mute from upto;
+            mute under.from under.upto;
+            Some (Titled (level (sign, true), title), rest)
+        | Some _ | None -> None)
+    | None, (under : Scan.line) :: rest
+      when worded line && not (Scan.is_blank text.[from]) -> (
+        let comment =
+          match line_of d text from upto with
+          | Some { kind = Comment; _ } -> true
+          | Some _ | None -> false
+        in
+        match adornment d text under.from under.upto with
+        | Some (sign, size) when (not comment) && long_enough line size ->
+            mute under.from under.upto;
+            Some (Titled (level (sign, false), line), rest)
+        | Some _ | None -> None)
+    | _ -> None
+  in
+  let indent { Scan.from; upto } =
+    Scan.past text Scan.is_blank from upto - from
+  in
+  (* The lines indented further than [depth], blank ones among them, and what
+     follows. *)
+  let body depth lines =
+    let rec gather found blank = function
+      | line :: rest when Scan.is_blank_line r line ->
+          gather found (line :: blank) rest
+      | line :: rest when indent line > depth ->
+          gather (line :: (blank @ found)) [] rest
+      | rest -> (List.rev found, List.rev_append blank rest)
+    in
+    let rec skip = function
+      | line :: rest when Scan.is_blank_line r line -> skip rest
+      | rest -> gather [] [] rest
+    in
+    skip lines
+  in
+  (* What a directive says of its code, as [:linenos:], is not of it. *)
+  let rec options = function
+    | ({ Scan.from; upto } as line) :: rest
+      when (not (Scan.is_blank_line r line))
+           && starts text (from + indent line) upto ":" ->
+        mute from upto;
+        options rest
+    | line :: rest when Scan.is_blank_line r line -> options rest
+    | rest -> rest
+  in
+  let code ({ Scan.from; upto } as line) rest =
+    match indented_opening d text line with
+    | None -> None
+    | Some said -> (
+        match body (indent line) rest with
+        | [], _ -> None
+        | inside, rest ->
+            (match said with
+            | None -> mute from upto
+            | Some kept -> mute kept.upto upto);
+            let inside =
+              if Option.is_none said then options inside else inside
+            in
+            let least =
+              List.fold_left
+                (fun least line ->
+                  if Scan.is_blank_line r line then least
+                  else Int.min least (indent line))
+                max_int inside
+            in
+            let dedented ({ Scan.from; upto } as line) =
+              let from =
+                if Scan.is_blank_line r line then upto else from + least
+              in
+              Scan.paint r from upto (fun l -> { l with fixed = true });
+              { Scan.from; upto }
+            in
+            let fenced = Fenced (List.map dedented inside) in
+            Some (Option.map (fun l -> Line l) said, fenced, rest))
+  in
   let rec next depth found = function
     | [] -> List.rev found
-    | ({ Scan.from; upto } as line) :: rest -> (
-        match block depth line rest with
-        | Some (item, rest) ->
-            next depth
-              (Option.fold item ~none:found ~some:(fun i -> i :: found))
-              rest
+    | line :: rest -> (
+        match titled line rest with
+        | Some (item, rest) -> next depth (item :: found) rest
         | None -> (
-            match line_of d text from upto with
-            | Some { kind = Comment; _ } ->
-                mute from upto;
-                next depth found rest
-            | Some
-                { kind = Heading _ | Bullet | Number | Task | Done | Quote; _ }
-            | None ->
-                next depth (Line line :: found) rest))
+            match code line rest with
+            | Some (said, item, rest) ->
+                next depth (item :: (Option.to_list said @ found)) rest
+            | None -> plain depth found line rest))
+  and plain depth found ({ Scan.from; upto } as line) rest =
+    match block depth line rest with
+    | Some (item, rest) ->
+        next depth
+          (Option.fold item ~none:found ~some:(fun i -> i :: found))
+          rest
+    | None -> (
+        match line_of d text from upto with
+        | Some { kind = Comment; _ } when not (pictured d text from upto) ->
+            mute from upto;
+            next depth found rest
+        | Some
+            {
+              kind = Heading _ | Bullet | Number | Task | Done | Quote | Comment;
+              _;
+            }
+        | None ->
+            next depth (Line line :: found) rest)
   (* The block that [line] opens, if it does and it closes, and the lines that
      are left. *)
   and block depth { Scan.from; upto } rest =
@@ -949,6 +1225,19 @@ let tick_at d =
 
 let numbered = function Number -> true | _ -> false
 
+(* The title on [line], whose words are from [content] up to [close]. *)
+let heading d (r : Scan.reading) level { Scan.from; upto } ~content ~close :
+    Page.block =
+  let size : Source.size = if level = 1 then Title else Section in
+  Scan.paint r from upto (fun look -> { look with size; bold = true });
+  Scan.mute r from content;
+  Scan.mute r close upto;
+  let first = Scan.past r.text Scan.is_blank content close in
+  let words =
+    inline d r { from = first; upto = Scan.trimmed r.text first close }
+  in
+  Heading (level, words)
+
 let rec blocks d r depth (items : item list) : Page.block list =
   match items with
   | [] -> []
@@ -961,6 +1250,9 @@ let rec blocks d r depth (items : item list) : Page.block list =
   | Quoted inside :: rest ->
       let block = Page.Quote (blocks d r (depth + 1) inside) in
       block :: blocks d r depth rest
+  | Titled (level, line) :: rest ->
+      let title = heading d r level line ~content:line.from ~close:line.upto in
+      title :: blocks d r depth rest
   | Line line :: rest -> (
       match shape d r line with
       | Blank -> blocks d r depth rest
@@ -968,17 +1260,10 @@ let rec blocks d r depth (items : item list) : Page.block list =
           Scan.mute r line.from line.upto;
           Page.Rule :: blocks d r depth rest
       | Title (level, read) ->
-          let size : Source.size = if level = 1 then Title else Section in
-          Scan.paint r line.from line.upto (fun look ->
-              { look with size; bold = true });
-          Scan.mute r line.from read.content;
-          Scan.mute r read.close line.upto;
-          let first = Scan.past r.text Scan.is_blank read.content read.close in
-          let words =
-            inline d r
-              { from = first; upto = Scan.trimmed r.text first read.close }
+          let title =
+            heading d r level line ~content:read.content ~close:read.close
           in
-          Page.Heading (level, words) :: blocks d r depth rest
+          title :: blocks d r depth rest
       | Item read when depth < deepest -> list d r depth read items
       | Quoted_line _ when depth < deepest -> quote d r depth items
       | Row ->
@@ -986,7 +1271,9 @@ let rec blocks d r depth (items : item list) : Page.block list =
           let block = table d r lines in
           block :: blocks d r depth rest
       | Text | Item _ | Quoted_line _ ->
-          let more, rest = run_of d r ~table:false rest in
+          let more, rest =
+            if d.apart then ([], rest) else run_of d r ~table:false rest
+          in
           let block = Page.Paragraph (flowed d r (line :: more)) in
           block :: blocks d r depth rest)
 
@@ -1017,7 +1304,7 @@ and list d r depth (first : read) items =
         match shape d r line with
         | Item read -> read.indent > first.indent
         | Blank | Title _ | Quoted_line _ | Ruled | Row | Text -> true)
-    | (Fenced _ | Quoted _) :: _ | [] -> false
+    | (Fenced _ | Quoted _ | Titled _) :: _ | [] -> false
   in
   let alike (read : read) =
     read.indent = first.indent
@@ -1041,7 +1328,7 @@ and list d r depth (first : read) items =
             | Item read when alike read -> each found rest
             | Blank | Title _ | Item _ | Quoted_line _ | Ruled | Row | Text ->
                 (List.rev found, rest))
-        | [] | (Fenced _ | Quoted _) :: _ -> (List.rev found, rest))
+        | [] | (Fenced _ | Quoted _ | Titled _) :: _ -> (List.rev found, rest))
     | Line line :: rest as all -> (
         match shape d r line with
         | Item read when alike read ->
@@ -1230,6 +1517,17 @@ let link d =
         parts)
     d.links
   |> Option.map (fun parts ~shown ~address ->
+      let parts =
+        match (scheme parts, parts) with
+        | "", _ -> parts
+        | written, Lit before :: rest
+          when String.starts_with ~prefix:written address ->
+            Lit
+              (String.sub before 0
+                 (String.length before - String.length written))
+            :: rest
+        | _, _ -> parts
+      in
       let made, words, target =
         List.fold_left
           (fun (made, words, target) part ->

@@ -16,7 +16,7 @@ This page, a txt2tags document, as ogmark shows it:
 - **Ready to read**: a document opens as a finished page, and you tick off its tasks with a click.
 - **No symbols to learn**: press Edit, and the toolbar puts in headings, lists, links and tables for you.
 - **One document leads to another**: click a link between two of them, and the next opens in a window of its own.
-- **Your syntax**: Markdown, txt2tags, plain text, Org, DokuWiki and Typst, chosen in View, Syntax; the one last chosen is that of a new document.
+- **Your syntax**: Markdown, txt2tags, plain text, Org, DokuWiki, Typst, AsciiDoc, MediaWiki, Gemtext and reStructuredText, chosen in View, Syntax; the one last chosen is that of a new document.
 - **A PDF to send**: export a document, and its links, pictures and headings come with it.
 
 
@@ -24,8 +24,10 @@ This page, a txt2tags document, as ogmark shows it:
 
 A syntax is a file whose name ends in ``.syntax``, in the folder ``ogmark_syntaxes``
 of Haiku's settings (``~/config/settings``). The folder is made the first time,
-with [Org syntaxes/org.syntax], [DokuWiki syntaxes/dokuwiki.syntax] and
-[Typst syntaxes/typst.syntax]: ``org.syntax`` says how one is written. Change
+with [Org syntaxes/org.syntax], [DokuWiki syntaxes/dokuwiki.syntax],
+[Typst syntaxes/typst.syntax], [AsciiDoc syntaxes/asciidoc.syntax],
+[MediaWiki syntaxes/mediawiki.syntax], [Gemtext syntaxes/gemtext.syntax] and
+[reStructuredText syntaxes/rst.syntax]: ``org.syntax`` says how one is written. Change
 them, remove them or add yours; windows opened afterwards read them.
 
 == Install ==

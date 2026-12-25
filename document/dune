@@ -12,6 +12,17 @@
    (echo
     "let dokuwiki = {syntax|%{read:../syntaxes/dokuwiki.syntax}|syntax}\n")
    (echo "let typst = {syntax|%{read:../syntaxes/typst.syntax}|syntax}\n")
+   (echo
+    "let asciidoc = {syntax|%{read:../syntaxes/asciidoc.syntax}|syntax}\n")
+   (echo
+    "let mediawiki = {syntax|%{read:../syntaxes/mediawiki.syntax}|syntax}\n")
+   (echo
+    "let gemtext = {syntax|%{read:../syntaxes/gemtext.syntax}|syntax}\n")
+   (echo "let rst = {syntax|%{read:../syntaxes/rst.syntax}|syntax}\n")
    (echo "let all = [ (\"org.syntax\", org);\n")
    (echo "  (\"dokuwiki.syntax\", dokuwiki);\n")
-   (echo "  (\"typst.syntax\", typst) ]\n"))))
+   (echo "  (\"typst.syntax\", typst);\n")
+   (echo "  (\"asciidoc.syntax\", asciidoc);\n")
+   (echo "  (\"mediawiki.syntax\", mediawiki);\n")
+   (echo "  (\"gemtext.syntax\", gemtext);\n")
+   (echo "  (\"rst.syntax\", rst) ]\n"))))

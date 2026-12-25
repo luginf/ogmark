@@ -1,0 +1,42 @@
+# reStructuredText, as far as a text goes: its tables, its references as name_
+# and most of its directives are shown as words or left out.
+# See org.syntax for how this is written.
+
+name = reStructuredText
+extensions = .rst .rest
+type = text/x-rst
+
+# A title is a line underlined, and perhaps overlined, with one of these. The
+# first met is of level 1, the next one of level 2, and so on.
+underlines = = - ~ ^ " ' * + #
+
+bullet = - $text
+bullet = * $text
+bullet = + $text
+number = 1. $text
+number = #. $text
+
+comment = .. $text
+
+quote = .. note::$text
+quote = .. warning::$text
+quote = .. tip::$text
+quote = .. important::$text
+quote = .. caution::$text
+
+# The lines indented after one of these are code.
+indented-code = .. code-block::$text
+indented-code = .. code::$text
+indented-code = .. sourcecode::$text
+indented-code = $text::
+
+bold = **$text**
+italic = *$text*
+code = ``$text``
+
+link = `$text <$url>`__
+link = `$text <$url>`_
+image = .. image:: $file
+image = .. figure:: $file
+
+rule = ----

@@ -1,0 +1,55 @@
+# MediaWiki, the syntax of Wikipedia: templates are not run, and a table is
+# shown as it is written. See org.syntax for how this is written.
+
+name = MediaWiki
+extensions = .mediawiki .wiki
+type = text/x-mediawiki
+
+heading1 = = $text =
+heading2 = == $text ==
+heading3 = === $text ===
+heading4 = ==== $text ====
+heading5 = ===== $text =====
+heading6 = ====== $text ======
+heading2 = ==$text==
+heading3 = ===$text===
+heading4 = ====$text====
+
+# A list within another is read at the same depth.
+bullet = * $text
+bullet = *$text
+bullet = **$text
+bullet = ***$text
+number = # $text
+number = #$text
+number = ##$text
+
+comment = __TOC__$text
+comment = __NOTOC__$text
+comment-block = <!-- ... -->
+inline-comment = <!--$text-->
+code-block = {| ... |}
+code-block = <pre ... </pre>
+code-block = <syntaxhighlight ... </syntaxhighlight>
+code-block = <source ... </source>
+quote-block = <blockquote> ... </blockquote>
+
+bold = '''$text'''
+italic = ''$text''
+underline = <u>$text</u>
+strike = <s>$text</s>
+strike = <del>$text</del>
+code = <code>$text</code>
+code = <nowiki>$text</nowiki>
+
+# The toolbar writes the first: a link to the web.
+link = [https://$url $text]
+link = [[$url|$text]]
+link = [[$url]]
+link = [http://$url $text]
+image = [[File:$file|$text]]
+image = [[File:$file]]
+image = [[Image:$file|$text]]
+image = [[Image:$file]]
+
+rule = ----

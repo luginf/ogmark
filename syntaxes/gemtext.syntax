@@ -1,0 +1,22 @@
+# Gemtext, the text of the Gemini protocol. See org.syntax for how this is
+# written.
+
+name = Gemtext
+extensions = .gmi .gemini
+type = text/gemini
+
+# Each line is a paragraph of its own.
+paragraphs = lines
+
+heading1 = # $text
+heading2 = ## $text
+heading3 = ### $text
+
+bullet = * $text
+quote = > $text
+quote = >$text
+code-block = ``` ... ```
+
+# A link with no mark at its end is read at a line's start.
+link = => $url $text
+link = => $url

@@ -1,0 +1,61 @@
+# AsciiDoc, as far as a text goes: attributes, includes and macros are not run,
+# and a table is shown as it is written.
+# See org.syntax for how this is written.
+
+name = AsciiDoc
+extensions = .adoc .asciidoc
+type = text/asciidoc
+
+heading1 = = $text
+heading2 = == $text
+heading3 = === $text
+heading4 = ==== $text
+heading5 = ===== $text
+heading6 = ====== $text
+
+# A list within another is read at the same depth.
+bullet = * $text
+bullet = ** $text
+bullet = *** $text
+bullet = - $text
+number = . $text
+number = .. $text
+number = 1. $text
+task = * [ ] $text
+done = * [x] $text
+
+comment = //$text
+# Attributes, and what is said of the block under them.
+comment = :$text
+comment = [source$text
+comment = [quote$text
+comment = ====$text
+comment-block = //// ... ////
+code-block = ---- ... ----
+code-block = .... ... ....
+code-block = ``` ... ```
+code-block = |=== ... |===
+quote-block = ____ ... ____
+
+bold = *$text*
+bold = **$text**
+italic = _$text_
+italic = __$text__
+strike = [.line-through]#$text#
+underline = [.underline]#$text#
+code = `$text`
+
+link = link:$url[$text]
+link = xref:$url[$text]
+link = https://$url[$text]
+link = http://$url[$text]
+image = image::$file[$text]
+image = image:$file[$text]
+# With nothing said of them.
+link = link:$url[]
+link = https://$url[]
+link = http://$url[]
+image = image::$file[]
+image = image:$file[]
+
+rule = '''
