@@ -17,12 +17,14 @@ number = 1. $text
 number = #. $text
 
 comment = .. $text
+indented-comment = .. $text
 
-quote = .. note::$text
-quote = .. warning::$text
-quote = .. tip::$text
-quote = .. important::$text
-quote = .. caution::$text
+# An admonition is a quote, with the lines indented after it.
+indented-quote = .. note::$text
+indented-quote = .. warning::$text
+indented-quote = .. tip::$text
+indented-quote = .. important::$text
+indented-quote = .. caution::$text
 
 # The lines indented after one of these are code.
 indented-code = .. code-block::$text

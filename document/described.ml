@@ -25,6 +25,9 @@ type description = {
   underlines : char list;  (** The signs a title is underlined with. *)
   indented : template list;
       (** What opens code that goes on as long as lines are indented. *)
+  quoted : string list;
+      (** What starts a quote that goes on as long as lines are indented. *)
+  hidden : string list;  (** And a comment that does. *)
 }
 
 (* --- Reading a description --- *)
@@ -153,6 +156,12 @@ let opener value =
   | [ Lit before; Slot "text" ] -> Ok { before; after = "" }
   | _ -> Error "it should be a mark, before or after $text"
 
+(* The mark that a line starts with, as [.. $text]. *)
+let starter value =
+  match parts value with
+  | [ Lit before; Slot "text" ] -> Ok before
+  | _ -> Error "it should be a mark, then $text"
+
 (* The description with what [key = value] says added. *)
 let said d key value =
   if String.equal value "" then Error "it says nothing after ="
@@ -200,6 +209,12 @@ let said d key value =
         | "indented-code" ->
             let* template = opener value in
             Ok { d with indented = d.indented @ [ template ] }
+        | "indented-quote" ->
+            let* mark = starter value in
+            Ok { d with quoted = d.quoted @ [ mark ] }
+        | "indented-comment" ->
+            let* mark = starter value in
+            Ok { d with hidden = d.hidden @ [ mark ] }
         | _ -> Error (Printf.sprintf "there is no %S to say" key))
 
 let nothing =
@@ -219,6 +234,8 @@ let nothing =
     apart = false;
     underlines = [];
     indented = [];
+    quoted = [];
+    hidden = [];
   }
 
 (* A value in double quotes keeps the blanks it starts and ends with. *)
@@ -1088,16 +1105,83 @@ let gathered d (r : Scan.reading) lines =
             let fenced = Fenced (List.map dedented inside) in
             Some (Option.map (fun l -> Line l) said, fenced, rest))
   in
+  (* [lines] without the blanks they all start with. *)
+  let dedent lines =
+    let least =
+      List.fold_left
+        (fun least line ->
+          if Scan.is_blank_line r line then least
+          else Int.min least (indent line))
+        max_int lines
+    in
+    List.map
+      (fun ({ Scan.from; upto } as line) ->
+        let from = if Scan.is_blank_line r line then upto else from + least in
+        { Scan.from; upto })
+      lines
+  in
+  (* A comment that goes on over the lines indented under it. One naming what
+     it is with [::], or a note with [[], may say something. *)
+  let hidden ({ Scan.from; upto } as line) rest =
+    let at = from + indent line in
+    let ends = Scan.trimmed text at upto in
+    let said = String.sub text at (ends - at) in
+    let opens mark =
+      String.equal said (String.trim mark)
+      || starts text at upto mark
+         && (not (String.starts_with ~prefix:(mark ^ "[") said))
+         && Option.is_none (found_at text at ends "::")
+    in
+    if not (List.exists opens d.hidden) then None
+    else
+      match body (indent line) rest with
+      | [], _ -> None
+      | inside, rest ->
+          List.iter (fun { Scan.from; upto } -> mute from upto) (line :: inside);
+          Some rest
+  in
+  (* The words of a quote that starts on [line], and the lines that are
+     left. *)
+  let quoted ({ Scan.from; upto } as line) rest =
+    let at = from + indent line in
+    List.find_map
+      (fun mark ->
+        if not (starts text at upto mark) then None
+        else
+          let past = at + String.length mark in
+          mute from past;
+          let inside, rest = body (indent line) rest in
+          Some (said { Scan.from = past; upto } @ dedent (options inside), rest))
+      d.quoted
+  in
+  (* What a picture's line is followed by to say how it is shown. *)
+  let rec unsaid depth = function
+    | ({ Scan.from; upto } as line) :: rest
+      when (not (Scan.is_blank_line r line))
+           && indent line > depth
+           && starts text (from + indent line) upto ":" ->
+        mute from upto;
+        unsaid depth rest
+    | rest -> rest
+  in
   let rec next depth found = function
     | [] -> List.rev found
     | line :: rest -> (
         match titled line rest with
         | Some (item, rest) -> next depth (item :: found) rest
         | None -> (
-            match code line rest with
-            | Some (said, item, rest) ->
-                next depth (item :: (Option.to_list said @ found)) rest
-            | None -> plain depth found line rest))
+            match quoted line rest with
+            | Some (inside, rest) when depth < deepest ->
+                let item = Quoted (next (depth + 1) [] inside) in
+                next depth (item :: found) rest
+            | Some _ | None -> (
+                match code line rest with
+                | Some (said, item, rest) ->
+                    next depth (item :: (Option.to_list said @ found)) rest
+                | None -> (
+                    match hidden line rest with
+                    | Some rest -> next depth found rest
+                    | None -> plain depth found line rest))))
   and plain depth found ({ Scan.from; upto } as line) rest =
     match block depth line rest with
     | Some (item, rest) ->
@@ -1115,6 +1199,11 @@ let gathered d (r : Scan.reading) lines =
               _;
             }
         | None ->
+            let rest =
+              if (not (List.is_empty d.indented)) && pictured d text from upto
+              then unsaid (indent line) rest
+              else rest
+            in
             next depth (Line line :: found) rest)
   (* The block that [line] opens, if it does and it closes, and the lines that
      are left. *)

@@ -840,6 +840,13 @@ let described_pages =
     reads rst "two colons alone" "a\n\n::\n\n  x" "P(a) C(x)";
     reads rst "a code directive"
       ".. code-block:: python\n   :linenos:\n\n   x = 1\nb" "C(x = 1) P(b)";
+    reads rst "an admonition with a body" ".. note::\n\n   Read *this*\n\nb"
+      "Q(P(Read /this/)) P(b)";
+    reads rst "a comment of several lines" ".. a\n   b\n\n   c\nd" "P(d)";
+    reads rst "a comment alone on its line" "..\n   b\n\nc" "P(c)";
+    reads rst "a picture's options"
+      ".. image:: p.png\n   :alt: x\n   :width: 200\n\nb" "P(!p.png) P(b)";
+    reads rst "another directive's body" ".. topic:: A\n\n   kept" "P(kept)";
     reads rst "two colons with no code" "a::\nb" "P(a:: b)";
   ]
 

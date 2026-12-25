@@ -16,7 +16,9 @@
 #         underlines = = - ~  : a line underlined, and perhaps overlined, with
 #         one of these signs is a title; the first sign met is of level 1.
 #         indented-code = $text::  or  .. code::$text : the lines indented
-#         after such a line are code.
+#         after such a line are code. indented-quote = .. note::$text and
+#         indented-comment = .. $text : a quote, or a comment, that goes on as
+#         long as lines are indented.
 #
 # What is not said is not offered in the toolbar.
 
