@@ -1,5 +1,17 @@
 # Changes
 
+## 0.3.2 (2026-12-25)
+
+### Fixed
+
+- reStructuredText: an admonition followed by indented lines, as `.. note::`,
+  is a quote and no longer code.
+- reStructuredText: a comment of several lines and the options of a picture are
+  no longer shown.
+
+A folder of syntaxes made by 0.3.1 keeps its `rst.syntax`: replace it with the
+one of `syntaxes` in the source.
+
 ## 0.3.1 (2026-12-25)
 
 ### Added
